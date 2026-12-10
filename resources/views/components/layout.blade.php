@@ -18,6 +18,7 @@
         <nav aria-label="Main navigation">
             <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>Overview</a>
             <a href="{{ route('insights.index') }}" @if(request()->routeIs('insights.*')) aria-current="page" @endif>JSON insights</a>
+            <a href="{{ route('presentations.index') }}" @if(request()->routeIs('presentations.*')) aria-current="page" @endif>Presentations</a>
             @foreach(config('delco.modules') as $slug => $module)
                 <a href="{{ route($slug) }}" @if(request()->routeIs($slug)) aria-current="page" @endif>{{ $module['title'] }}</a>
             @endforeach

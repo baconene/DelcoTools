@@ -1,0 +1,66 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\PresentationLibrary;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PresentationLibraryTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
+    public function test_library_requires_sign_in(): void
+    {
+        $this->get(route('presentations.index'))->assertRedirect(route('login'));
+    }
+
+    public function test_library_lists_every_public_presentation_with_its_link(): void
+    {
+        $files = glob(public_path('presentations/*.html'));
+        $this->assertNotEmpty($files);
+
+        $page = $this->actingAs(User::factory()->create())->get(route('presentations.index'))->assertOk()->assertSee('aria-current="page"', false);
+        foreach (app(PresentationLibrary::class)->all() as $presentation) {
+            $page->assertSee($presentation['title'])->assertSee($presentation['url']);
+        }
+        $this->assertCount(count($files), app(PresentationLibrary::class)->all());
+    }
+
+    public function test_configured_notes_and_html_metadata_are_used(): void
+    {
+        $presentation = collect(app(PresentationLibrary::class)->all())->firstWhere('file', 'adw-293-lpc-holiday-race.html');
+
+        $this->assertNotNull($presentation);
+        $this->assertSame('ADW-293: LPC holiday race', $presentation['title']);
+        $this->assertSame('ADW-293', $presentation['ticket']);
+        $this->assertSame(url('/presentations/adw-293-lpc-holiday-race.html'), $presentation['url']);
+    }
+
+    public function test_presentations_are_standalone_and_link_nowhere_inside_the_workspace(): void
+    {
+        foreach (glob(public_path('presentations/*.html')) as $file) {
+            $html = file_get_contents($file);
+            $this->assertStringContainsString('noindex', $html, basename($file).' should not be indexed by search engines.');
+            preg_match_all('/href="([^"]*)"/i', $html, $links);
+            foreach ($links[1] as $link) {
+                $this->assertMatchesRegularExpression('#^https://fonts\.(googleapis|gstatic)\.com#', $link, basename($file).' links to '.$link);
+            }
+        }
+    }
+
+    public function test_presentation_folder_name_does_not_shadow_a_route(): void
+    {
+        $paths = collect(app('router')->getRoutes())->map(fn ($route) => $route->uri());
+
+        $this->assertFalse($paths->contains(PresentationLibrary::FOLDER), 'A route named like a public folder gets a 403 from nginx.');
+        $this->assertFalse($paths->contains('reports') && is_dir(public_path('reports')));
+    }
+}

@@ -132,3 +132,22 @@ summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 .user-menu { display: flex; align-items: center; gap: 18px; font-size: 14px; }
 .user-menu button { color: #215d40; text-decoration: underline; }
 @media (max-width: 700px) { .insight-panel { padding: 20px; } .upload-actions, .upload-entry, .insights-list li { flex-direction: column; gap: 10px; } .chart-grid { grid-template-columns: 1fr; } .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .summary-card { padding: 16px; } .summary-card strong { font-size: 24px; } .summary-card .compact-value { font-size: 15px; } .filter-form label { flex: 1 1 140px; } }
+
+/* Sign-in page: no workspace navigation for signed-out visitors */
+body.guest { min-height: 100vh; background: #f4f7f5; }
+.guest-main { display: grid; place-items: center; min-height: 100vh; padding: 24px max(5vw, 16px); max-width: none; }
+.guest-card { width: 100%; max-width: 420px; padding: 32px; background: #fff; border: 1px solid #dfe7e2; border-radius: 14px; }
+.guest-card .brand { margin-bottom: 28px; }
+.guest-title { font-size: 28px; margin: 0 0 20px; }
+.guest-card .login-form { max-width: none; }
+
+/* Presentation library */
+.presentation-entry { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding: 22px 0; border-top: 1px solid #e0e9e3; }
+.presentation-text { display: grid; gap: 6px; min-width: 0; }
+.presentation-text p { margin: 2px 0; color: #52655f; line-height: 1.6; max-width: 760px; }
+.presentation-text .small-badge { justify-self: start; }
+.presentation-url { font-size: 13px; color: #206344; overflow-wrap: anywhere; }
+.presentation-text .muted { margin: 0; }
+.presentation-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.presentation-actions .button { margin-top: 0; border: 0; font-family: inherit; }
+@media (max-width: 700px) { .presentation-entry { flex-direction: column; } }

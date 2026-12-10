@@ -30,7 +30,7 @@ class WorkspaceTest extends TestCase
     public function test_guests_are_sent_to_login_from_every_page(): void
     {
         Storage::fake('insights');
-        $paths = ['/', '/insights', '/insights/1', '/insights/1/export'];
+        $paths = ['/', '/insights', '/insights/1', '/insights/1/export', '/library/presentations'];
         foreach (array_keys(config('delco.modules')) as $slug) {
             $paths[] = '/'.$slug;
         }
@@ -41,16 +41,14 @@ class WorkspaceTest extends TestCase
         $this->get('/login')->assertOk();
     }
 
-    public function test_reports_list_published_items_that_exist(): void
+    public function test_login_page_does_not_expose_the_workspace_layout(): void
     {
-        $this->actingAs(User::factory()->create());
-        $items = config('delco.modules.reports.items');
-        $this->assertNotEmpty($items);
-        $page = $this->get('/reports')->assertOk();
-        foreach ($items as $item) {
-            $page->assertSee($item['title'])->assertSee($item['url'], false);
-            $this->assertFileExists(public_path(ltrim($item['url'], '/')));
-            $this->assertStringStartsWith('/presentations/', $item['url'], 'Public presentations live in public/presentations (served without sign-in).');
+        $page = $this->get('/login')->assertOk()->assertSee('Sign in');
+        foreach (['JSON insights', 'Presentations', 'Overview', 'Delco workspace', 'Oracle CCS', 'aria-label="Main navigation"'] as $text) {
+            $page->assertDontSee($text, false);
+        }
+        foreach (config('delco.modules') as $module) {
+            $page->assertDontSee($module['title']);
         }
     }
 

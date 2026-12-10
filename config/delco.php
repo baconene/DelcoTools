@@ -13,14 +13,6 @@ return [
             'description' => 'Your central library for environment reports.',
             'empty' => 'No reports available',
             'detail' => 'Published health check reports will be collected here for your team to review.',
-            'items' => [
-                [
-                    'title' => 'ADW-293: LPC holiday race',
-                    'summary' => 'Animated timeline of how the Friday-only LATEFEE schedule and daily billing combined over Thanksgiving 2026 to cancel 9,556 Z4 late payment charges, with a normal week and the proposed fix.',
-                    'date' => '2026-12-10',
-                    'url' => '/presentations/adw-293-lpc-holiday-race.html',
-                ],
-            ],
         ],
         'comparisons' => [
             'title' => 'Comparisons',
@@ -33,6 +25,18 @@ return [
             'description' => 'A home for your Oracle CCS environment inventory.',
             'empty' => 'No environments configured',
             'detail' => 'Your environments will appear here when their reporting sources are connected.',
+        ],
+    ],
+
+    /*
+     * Optional notes for files in public/presentations, keyed by file name. Files without an entry still
+     * appear in the library, using their <title> and <meta name="description">.
+     */
+    'presentations' => [
+        'adw-293-lpc-holiday-race.html' => [
+            'title' => 'ADW-293: LPC holiday race',
+            'ticket' => 'ADW-293',
+            'summary' => 'Animated timeline of how the Friday-only LATEFEE schedule and daily billing combined over Thanksgiving 2026 to cancel 9,556 Z4 late payment charges, with a normal week and the proposed fix.',
         ],
     ],
 ];

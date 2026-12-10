@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\JsonInsightController;
+use App\Http\Controllers\PresentationController;
 use App\Http\Middleware\InsightAccess;
 use App\Http\Middleware\PrivateInsightResponse;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +28,9 @@ Route::middleware([InsightAccess::class.':app'])->group(function () {
     foreach (config('delco.modules') as $slug => $module) {
         Route::view('/'.$slug, 'module', ['module' => $module])->name($slug);
     }
+
+    // Not /presentations: that is the public folder, and a folder with a route's name makes nginx answer 403.
+    Route::get('/library/presentations', [PresentationController::class, 'index'])->name('presentations.index');
 });
 
 Route::middleware([PrivateInsightResponse::class, InsightAccess::class.':app'])->group(function () {
