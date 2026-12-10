@@ -23,9 +23,40 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class JsonInsightController extends Controller
 {
+    /**
+     * Who owns uploads in this request: the signed-in user, or (without sign-in) this browser session.
+     *
+     * @return array{user_id: int|null, owner_token: string|null}
+     */
+    private function owner(Request $request): array
+    {
+        if (config('insights.require_login')) {
+            return ['user_id' => $request->user()->id, 'owner_token' => null];
+        }
+        $token = $request->session()->get('insights_owner');
+        if (! is_string($token) || strlen($token) !== 64) {
+            $token = Str::random(64);
+            $request->session()->put('insights_owner', $token);
+        }
+
+        return ['user_id' => null, 'owner_token' => $token];
+    }
+
+    private function owns(Request $request, Upload $upload): bool
+    {
+        $owner = $this->owner($request);
+
+        return $owner['user_id'] !== null
+            ? $upload->user_id === $owner['user_id']
+            : $upload->owner_token !== null && hash_equals($upload->owner_token, $owner['owner_token']);
+    }
+
     public function index(Request $request): View
     {
-        $uploads = Upload::query()->where('user_id', $request->user()->id)->where('expires_at', '>', now())
+        $owner = $this->owner($request);
+        $uploads = Upload::query()
+            ->when($owner['user_id'] !== null, fn ($query) => $query->where('user_id', $owner['user_id']), fn ($query) => $query->where('owner_token', $owner['owner_token']))
+            ->where('expires_at', '>', now())
             ->select(['id', 'original_name', 'size', 'created_at', 'expires_at'])->latest()->paginate(20);
 
         return view('insights.upload', compact('uploads'));
@@ -34,8 +65,9 @@ class JsonInsightController extends Controller
     public function upload(JsonUploadRequest $request, JsonNormalizer $normalizer, ColumnProfiler $profiler): RedirectResponse
     {
         $paths = [];
+        $owner = $this->owner($request);
         try {
-            $first = DB::transaction(function () use ($request, $normalizer, $profiler, &$paths) {
+            $first = DB::transaction(function () use ($request, $normalizer, $profiler, $owner, &$paths) {
                 $first = null;
                 foreach ($request->file('files') as $index => $file) {
                     $path = $file->storeAs('uploads', Str::uuid().'.json', 'insights');
@@ -48,7 +80,8 @@ class JsonInsightController extends Controller
                         throw ValidationException::withMessages(['files.'.$index => $e->getMessage()]);
                     }
                     $upload = Upload::create([
-                        'user_id' => $request->user()->id,
+                        'user_id' => $owner['user_id'],
+                        'owner_token' => $owner['owner_token'],
                         'original_name' => Str::limit(preg_replace('/[\x00-\x1f\x7f]/u', '', basename($file->getClientOriginalName())), 200, ''),
                         'path' => $path, 'size' => $file->getSize(), 'datasets' => $datasets,
                         'expires_at' => now()->addHours(config('insights.retention_hours')),
@@ -70,7 +103,7 @@ class JsonInsightController extends Controller
 
     private function dataset(Request $request, Upload $upload): array
     {
-        abort_unless($upload->user_id === $request->user()->id && $upload->expires_at->isFuture(), 404);
+        abort_unless($this->owns($request, $upload) && $upload->expires_at->isFuture(), 404);
         $input = $request->validate(['dataset' => ['nullable', 'integer', 'min:0']]);
         $index = (int) ($input['dataset'] ?? 0);
         $datasets = $upload->datasets;

@@ -11,7 +11,20 @@ class WorkspaceTest extends TestCase
         $this->withoutVite();
         $this->get('/')->assertOk()->assertSee('Your CCS workspace.');
         foreach (config('delco.modules') as $slug => $module) {
-            $this->get('/'.$slug)->assertOk()->assertSee($module['empty'])->assertSee('aria-current="page"', false);
+            $page = $this->get('/'.$slug)->assertOk()->assertSee('aria-current="page"', false);
+            empty($module['items']) ? $page->assertSee($module['empty']) : $page->assertDontSee($module['empty']);
+        }
+    }
+
+    public function test_reports_list_published_items_that_exist(): void
+    {
+        $this->withoutVite();
+        $items = config('delco.modules.reports.items');
+        $this->assertNotEmpty($items);
+        $page = $this->get('/reports')->assertOk();
+        foreach ($items as $item) {
+            $page->assertSee($item['title'])->assertSee($item['url'], false);
+            $this->assertFileExists(public_path(ltrim($item['url'], '/')));
         }
     }
 

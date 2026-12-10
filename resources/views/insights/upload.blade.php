@@ -16,7 +16,7 @@
             <p class="muted">Up to {{ config('insights.max_files') }} files · {{ config('insights.max_file_kb') / 1024 }} MB each</p>
             <p class="selected-files" x-text="names.join(', ')" aria-live="polite"></p>
         </div>
-        <div class="upload-actions"><p class="muted">Only you can access these uploads. Files and parsed data expire after {{ config('insights.retention_hours') }} hours. Analysis runs on this server.</p><button type="submit" class="button" x-bind:disabled="busy" x-text="busy ? 'Analysing files…' : 'Create insights'">Create insights</button></div>
+        <div class="upload-actions"><p class="muted">{{ config('insights.require_login') ? 'Only you can access these uploads.' : 'Only this browser session can open these uploads.' }} Files and parsed data expire after {{ config('insights.retention_hours') }} hours. Analysis runs on this server.</p><button type="submit" class="button" x-bind:disabled="busy" x-text="busy ? 'Analysing files…' : 'Create insights'">Create insights</button></div>
         <p class="muted">Supported: Oracle result sets, arrays of objects, a single array wrapper, or one row object. Limits: {{ number_format(config('insights.max_rows')) }} source rows per file and {{ number_format(config('insights.max_cells')) }} cells per dataset.</p>
     </form>
     <section class="insight-panel"><div class="section-heading"><h2>Your recent uploads</h2><span>Available for {{ config('insights.retention_hours') }} hours</span></div>

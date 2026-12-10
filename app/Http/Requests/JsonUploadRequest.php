@@ -8,7 +8,7 @@ class JsonUploadRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user() !== null;
+        return ! config('insights.require_login') || $this->user() !== null;
     }
 
     public function rules(): array

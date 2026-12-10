@@ -10,9 +10,9 @@ Laravel 13 (exact version in composer.lock), PHP 8.5, Composer 2, Blade, Vite 8,
 
 Responsive overview and placeholder pages for Health checks, Reports, Comparisons, and Environments. Navigation and the application health endpoint (/up) work. This endpoint checks Laravel's ability to boot, not Oracle CCS health.
 
-The **JSON insights** module is implemented: authenticated multi-file upload, automatic profiling, weighted status cards, cross-tabs, charts, rule-based insights, filtered tables, and CSV export. Uploads belong to their authenticated owner and expire after 24 hours. Sign-in is invitation-only; administrators create accounts with `php artisan delco:create-user user@example.com --name="User Name"` and enter the password at the secure prompt.
+The **JSON insights** module is implemented: authenticated multi-file upload, automatic profiling, weighted status cards, cross-tabs, charts, rule-based insights, filtered tables, and CSV export. Uploads expire after 24 hours. **Sign-in is currently switched off** (`INSIGHTS_REQUIRE_LOGIN=false`): anyone who can reach the site can upload, and each upload is visible only to the browser session that created it. Set `INSIGHTS_REQUIRE_LOGIN=true` to restore invitation-only sign-in; administrators then create accounts with `php artisan delco:create-user user@example.com --name="User Name"` and enter the password at the secure prompt.
 
-The other module pages remain placeholders. There is no direct Oracle connection or environment-to-environment comparison yet. The application database is separate from any future Oracle CCS source. See [the JSON insights guide](docs/json-insights.md) for setup, limits, security, and extension instructions.
+Reports lists published pages from `config/delco.php` (currently the ADW-293 LPC holiday-race presentation, served from public/reports). The other module pages remain placeholders. There is no direct Oracle connection or environment-to-environment comparison yet. The application database is separate from any future Oracle CCS source. See [the JSON insights guide](docs/json-insights.md) for setup, limits, security, and extension instructions.
 
 ## Local setup
 

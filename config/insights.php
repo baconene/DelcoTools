@@ -1,6 +1,8 @@
 <?php
 
 return [
+    // Sign-in for JSON insights. Off for now: each browser session sees only its own uploads.
+    'require_login' => (bool) env('INSIGHTS_REQUIRE_LOGIN', false),
     'max_file_kb' => 20480,
     'max_files' => 5,
     'stream_threshold_bytes' => 5 * 1024 * 1024,

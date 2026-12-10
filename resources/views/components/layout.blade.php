@@ -26,11 +26,13 @@
     </aside>
     <div class="workspace">
         <header class="topbar"><span>Delco workspace <span class="separator">/</span> <strong>{{ $title }}</strong></span>
+            @if(config('insights.require_login'))
             @auth
                 <form method="POST" action="{{ route('logout') }}" class="user-menu">@csrf <span>{{ auth()->user()->name }}</span><button type="submit">Sign out</button></form>
             @else
                 <a href="{{ route('login') }}">Sign in</a>
             @endauth
+            @endif
         </header>
         <main id="main" tabindex="-1">{{ $slot }}</main>
         <footer class="footer">Delco Tools <span>Oracle CCS reporting workspace</span></footer>

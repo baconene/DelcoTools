@@ -13,6 +13,14 @@ return [
             'description' => 'Your central library for environment reports.',
             'empty' => 'No reports available',
             'detail' => 'Published health check reports will be collected here for your team to review.',
+            'items' => [
+                [
+                    'title' => 'ADW-293: LPC holiday race',
+                    'summary' => 'Animated timeline of how the Friday-only LATEFEE schedule and daily billing combined over Thanksgiving 2026 to cancel 9,556 Z4 late payment charges, with a normal week and the proposed fix.',
+                    'date' => '2026-12-10',
+                    'url' => '/reports/adw-293-lpc-holiday-race.html',
+                ],
+            ],
         ],
         'comparisons' => [
             'title' => 'Comparisons',

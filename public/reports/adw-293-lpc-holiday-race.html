@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LPC Holiday Race</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an incident explainer for DELCO billing and IT staff
+   IDEA the CCS batch scheduler's own timeline: lanes per batch stream, one column per day
+   PICTURE an animated day-by-day lane chart (calendar, BILLING, LATEFEE, the bill's LPC switch) with a playhead
+   COLOUR white / black, concrete planes for holidays and weekends, safety yellow only on the LPC date, one red for "lost"
+   TYPE Hanken Grotesk 500 display + Hanken Grotesk text
+   LAYOUT finding title across the top, scenario tabs and controls, the full-width timeline, narration under it; phone scrolls the timeline sideways */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--line:light-dark(#d8d8d4,#3a3a37);--plane:light-dark(#efefeb,#252523);--hol:light-dark(#d8d8d4,#3b3b38);--yel:#ffe600;--red:light-dark(#c8321e,#ff6a52);--ok:light-dark(#1d6b3a,#6fd39a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;max-width:22ch}
+.lede{font-size:17px;max-width:68ch;margin:0;color:var(--ink)}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:28px 0 14px}
+.tabs,.ctl{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;border-radius:2px}
+button:hover{background:var(--plane)}
+button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.scroll{overflow-x:auto;border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
+.tl{display:grid;min-width:780px}
+.c{border-left:1px solid var(--line);padding:8px 6px;font-size:13px;min-height:58px;transition:background .25s,opacity .25s}
+.lab{border-left:0;padding-left:0;font-weight:700;font-size:13px;display:flex;flex-direction:column;justify-content:center}
+.lab small{font-weight:400;color:var(--mute);font-size:13px}
+.row-top .c{border-bottom:1px solid var(--line)}
+.wk{background:var(--plane)}
+.hol{background:repeating-linear-gradient(135deg,var(--hol) 0 6px,transparent 6px 12px)}
+.dt{font-weight:700;font-size:15px;display:block}
+.dw{color:var(--mute)}
+.tag{display:block;font-size:13px;font-weight:700;margin-top:2px}
+.blk{display:block;border:1px solid var(--ink);padding:3px 5px;font-size:13px;line-height:1.25;background:var(--bg)}
+.blk.hot{background:var(--ink);color:var(--bg)}
+.blk.zero{border-style:dashed}
+.blk.good{border-color:var(--ok);color:var(--ok);font-weight:700}
+.chip{display:inline-block;padding:3px 6px;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap}
+.chip.y{background:var(--yel);color:#111}
+.chip.n{border:1px solid var(--ink)}
+.chip.x{background:var(--red);color:#fff}
+.mk{display:block;font-size:13px;font-weight:700}
+.mk.lpc{background:var(--yel);color:#111;padding:1px 4px;width:max-content}
+.future{opacity:.38}
+.now{box-shadow:inset 0 3px 0 var(--ink);background-color:color-mix(in srgb,var(--yel) 22%,transparent)}
+.say{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:start;margin-top:18px;min-height:132px}
+.say h2{font-size:15px;font-weight:700;margin:0 0 4px;color:var(--mute)}
+.say p{margin:0;font-size:18px;line-height:1.45;max-width:62ch}
+.big{text-align:right}
+.big b{display:block;font-weight:500;font-size:clamp(44px,6vw,72px);line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.big span{font-size:15px;color:var(--mute)}
+.big.lost b{color:var(--red)}
+.big.ok b{color:var(--ok)}
+.prog{height:3px;background:var(--line);margin-top:10px}
+.prog i{display:block;height:100%;background:var(--ink);width:0;transition:width .3s}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;border-top:1px solid var(--line);padding-top:24px}
+.cols h3{font-size:19px;font-weight:700;margin:0 0 6px;line-height:1.25}
+.cols p{margin:0;color:var(--ink)}
+h2.sec{font-weight:500;font-size:28px;letter-spacing:-.01em;margin:0 0 14px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.n{font-variant-numeric:tabular-nums;white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+@media(max-width:800px){.cols{grid-template-columns:minmax(0,1fr)}.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.say{grid-template-columns:minmax(0,1fr)}.big{text-align:left}table{font-size:13px}th,td{padding:6px 4px}.say p{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.c,.prog i{transition:none}}
+</style>
+</head>
+<body>
+<p style="padding:12px max(5vw,16px) 0;margin:0;font:14px system-ui,sans-serif"><a href="/reports">&larr; Reports</a></p>
+
+<section class="band"><div class="wrap">
+  <h1>A holiday moved Z4's LPC date off Friday, and the next bill got there first</h1>
+  <p class="lede">DELCO ADW-293. LATEFEE only runs on Fridays. When the LPC date lands on a Monday, the bills wait a week, and if the zone's next bill completes during that week, CCS cancels the pending LPC. Step through a normal week, the Thanksgiving week, and the fix.</p>
+
+  <div class="bar">
+    <div class="tabs" role="group" aria-label="Scenario">
+      <button id="t-normal" data-s="normal">Normal week · Z3</button>
+      <button id="t-holiday" data-s="holiday">Holiday week · Z4</button>
+      <button id="t-fix" data-s="fix">With the fix</button>
+    </div>
+    <div class="ctl">
+      <button id="b-prev" aria-label="Previous day">◀</button>
+      <button id="b-play">Pause</button>
+      <button id="b-next" aria-label="Next day">▶</button>
+      <button id="b-reset">Restart</button>
+    </div>
+  </div>
+
+  <div class="scroll"><div class="tl" id="tl"></div></div>
+  <div class="prog"><i id="prog"></i></div>
+
+  <div class="say" aria-live="polite">
+    <div><h2 id="sayday"></h2><p id="saytxt"></p></div>
+    <div class="big" id="big" hidden><b id="bignum"></b><span id="bigtxt"></span></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+  <div class="cols">
+    <div><h3>The LPC date follows the work calendar</h3><p>At bill completion CCS sets the LPC date to due date + 3 days, moved to the next working day. Thursday 11-26 and Friday 11-27 are holidays, so Z4's date became Monday 11-30.</p></div>
+    <div><h3>LATEFEE only charges dates that have arrived</h3><p>It selects bills with the switch on and an LPC date on or before its business date. On 11-27 the date was still three days away, so run 99 found nothing.</p></div>
+    <div><h3>A new bill cancels a pending LPC</h3><p>Billing runs every weekday at 03:00. Z4's next bill completed on Wednesday 12-02, two days before the next LATEFEE run, and the prior bills lost their LPC switch and date.</p></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2 class="sec">The fix is the schedule</h2>
+    <div class="scroll" style="border:0"><table>
+      <thead><tr><th>Stream</th><th>Today</th><th>Proposed</th></tr></thead>
+      <tbody>
+        <tr><td>BILLING_1</td><td>Daily 03:00, skips Sat and Sun</td><td>No change</td></tr>
+        <tr><td>LATEFEE</td><td>Fridays 09:30 only</td><td>Every weekday, before BILLING (e.g. 02:00)</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">Running LATEFEE daily is safe: it only charges bills whose LPC date has arrived, and it switches each bill off after charging, so nothing is charged early or twice. Needs DELCO's approval as a schedule change.</p>
+  </div>
+  <div>
+    <h2 class="sec">What the data showed</h2>
+    <div class="scroll" style="border:0"><table>
+      <thead><tr><th>Check</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td>LATEFEE run 98, Fri 11-20</td><td class="n">1,793 Z3 LPCs</td></tr>
+        <tr><td>LATEFEE run 99, Fri 11-27</td><td class="n">0 LPCs, 11 s</td></tr>
+        <tr><td>Z4 bills due 11-24, cancelled</td><td class="n">9,556</td></tr>
+        <tr><td>Still pending (no new bill)</td><td class="n">86</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">From DELCO query results, 2026-12-04, and the scheduler screens. The BILLING_1 screen showed status Pending; confirm which billing stream is active.</p>
+  </div>
+</div></section>
+
+<script>
+{
+const W = (d,w,o={}) => Object.assign({d,w},o);
+const S = {
+  normal:{feeLab:'LATEFEE',feeSub:'Fridays 09:30',billRow:'Z3 bill due 11-17',
+    out:{n:'1,793',t:'LPCs charged on time',cls:'ok'},
+    days:[
+      W('11-17','Tue',{bill:'03:00',st:'y:LPC 11-20',mk:'due',say:'Z3 bills fall due. Each already carries the LPC switch on and LPC date Friday 11-20 (due + 3 days).'}),
+      W('11-18','Wed',{bill:'03:00',st:'y:LPC 11-20',say:'Billing runs at 03:00 for other zones. Z3 bills wait for Friday.'}),
+      W('11-19','Thu',{bill:'03:00',st:'y:LPC 11-20',say:'Still waiting. Nothing has gone wrong: the LPC date is a Friday.'}),
+      W('11-20','Fri',{bill:'03:00',fee:'1,793 LPCs',feeCls:'good',st:'n:charged',mk:'lpc',say:'The LPC date is a LATEFEE day. At 09:30 it charges 1,793 LPCs ($8,443.30) and switches the bills off, keeping the date.'}),
+      W('11-21','Sat',{wk:1,st:'n:charged',say:'Weekend. No batches run.'}),
+      W('11-22','Sun',{wk:1,st:'n:charged',say:'Weekend. No batches run.'}),
+      W('11-23','Mon',{bill:'03:00',st:'n:charged',say:'Billing runs for other zones.'}),
+      W('11-24','Tue',{bill:'03:00',st:'n:charged',say:'Billing runs for other zones.'}),
+      W('11-25','Wed',{bill:'03:00',billNote:'Z3 next bill',st:'n:charged',say:'Z3’s next bill completes. The old bill’s LPC was already charged, so nothing is lost.'})
+    ]},
+  holiday:{feeLab:'LATEFEE',feeSub:'Fridays 09:30',billRow:'Z4 bill due 11-24',
+    out:{n:'9,556',t:'LPCs cancelled before they were charged',cls:'lost'},
+    days:[
+      W('11-24','Tue',{bill:'03:00',st:'y:LPC 11-30',mk:'due',say:'Z4 bills fall due. Due + 3 is Friday 11-27, a holiday, so CCS stamped the LPC date on the next working day: Monday 11-30.'}),
+      W('11-25','Wed',{bill:'03:00',st:'y:LPC 11-30',say:'Waiting. LATEFEE only runs on Fridays.'}),
+      W('11-26','Thu',{hol:'Thanksgiving',bill:'03:00',st:'y:LPC 11-30',say:'Holiday. The billing stream still runs at 03:00, because it only skips weekends.'}),
+      W('11-27','Fri',{hol:'Holiday',bill:'03:00',fee:'Run 99 · 0 LPCs',feeCls:'zero',st:'y:LPC 11-30',say:'LATEFEE runs at 09:30 but only picks bills with an LPC date on or before 11-27. Z4’s date is 11-30, so it finds nothing. Run 99 took 11 seconds.'}),
+      W('11-28','Sat',{wk:1,st:'y:LPC 11-30',say:'Weekend.'}),
+      W('11-29','Sun',{wk:1,st:'y:LPC 11-30',say:'Weekend.'}),
+      W('11-30','Mon',{bill:'03:00',st:'y:LPC 11-30',mk:'lpc',say:'The LPC date arrives, but there is no LATEFEE run on Mondays. The bills now wait for Friday 12-04.'}),
+      W('12-01','Tue',{bill:'03:00',st:'y:LPC 11-30',say:'Still waiting, with the LPC switch on.'}),
+      W('12-02','Wed',{bill:'03:00',billNote:'Z4 next bill',hot:1,st:'x:cancelled',say:'At 03:00 billing completes Z4’s next bill. That cancels the pending LPC on the prior bill: switch off, LPC date cleared, on 9,556 bills.'}),
+      W('12-03','Thu',{bill:'03:00',st:'x:cancelled',say:'The cancelled bills no longer qualify for any LATEFEE run.'}),
+      W('12-04','Fri',{bill:'03:00',fee:'Nothing for them',feeCls:'zero',st:'x:cancelled',say:'LATEFEE runs again, too late. Only 86 bills with no new bill still had the switch on.'})
+    ]},
+  fix:{feeLab:'LATEFEE',feeSub:'Every weekday 02:00, before BILLING',billRow:'Z4 bill due 11-24',
+    out:{n:'9,642',t:'bills picked up on Mon 11-30, charged where still owing',cls:'ok'},
+    days:[
+      W('11-24','Tue',{bill:'03:00',fee:'02:00 · not due',feeCls:'zero',st:'y:LPC 11-30',mk:'due',say:'Same bills, same holiday, same LPC date of Monday 11-30. LATEFEE now runs every weekday at 02:00, before billing.'}),
+      W('11-25','Wed',{bill:'03:00',fee:'02:00 · not due',feeCls:'zero',st:'y:LPC 11-30',say:'LATEFEE runs and skips Z4: its LPC date has not arrived.'}),
+      W('11-26','Thu',{hol:'Thanksgiving',bill:'03:00',fee:'02:00 · not due',feeCls:'zero',st:'y:LPC 11-30',say:'Holiday. Nothing changes for Z4.'}),
+      W('11-27','Fri',{hol:'Holiday',bill:'03:00',fee:'02:00 · not due',feeCls:'zero',st:'y:LPC 11-30',say:'Still before the LPC date, so still skipped. Correct.'}),
+      W('11-28','Sat',{wk:1,st:'y:LPC 11-30',say:'Weekend.'}),
+      W('11-29','Sun',{wk:1,st:'y:LPC 11-30',say:'Weekend.'}),
+      W('11-30','Mon',{bill:'03:00',fee:'02:00 · charges Z4',feeCls:'good',st:'n:charged',mk:'lpc',say:'The LPC date arrives and LATEFEE runs the same morning: the 9,642 pending Z4 bills are picked up and charged where they still owe.'}),
+      W('12-01','Tue',{bill:'03:00',fee:'02:00',feeCls:'zero',st:'n:charged',say:'Already charged. Nothing pending.'}),
+      W('12-02','Wed',{bill:'03:00',billNote:'Z4 next bill',fee:'02:00',feeCls:'zero',st:'n:charged',say:'Z4’s next bill completes at 03:00. The prior bills were already charged on Monday, so there is nothing left to cancel.'}),
+      W('12-03','Thu',{bill:'03:00',fee:'02:00',feeCls:'zero',st:'n:charged',say:'Normal running.'}),
+      W('12-04','Fri',{bill:'03:00',fee:'02:00',feeCls:'zero',st:'n:charged',say:'Same result in every holiday week: the LPC is charged on its date, whatever weekday that is.'})
+    ]}
+};
+const tl=document.getElementById('tl'),prog=document.getElementById('prog');
+const sayday=document.getElementById('sayday'),saytxt=document.getElementById('saytxt');
+const big=document.getElementById('big'),bignum=document.getElementById('bignum'),bigtxt=document.getElementById('bigtxt');
+const playBtn=document.getElementById('b-play');
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let key='holiday',cur=0,timer=null,playing=!reduce;
+
+const chip=st=>{const [k,t]=st.split(':');return `<span class="chip ${k}">${k==='y'?'Switch on · ':k==='n'?'Switch off · ':'Switch off · '}${t}</span>`};
+
+function render(){
+  const s=S[key],cols=s.days.map(d=>d.wk?'minmax(0,.5fr)':'minmax(0,1fr)').join(' ');
+  tl.style.gridTemplateColumns='150px '+cols;
+  const cell=(d,i,inner,extra='')=>`<div class="c ${d.wk?'wk':''} ${d.hol?'hol':''} ${extra}" data-i="${i}">${inner}</div>`;
+  let h='<div class="c lab">Day</div>'+s.days.map((d,i)=>cell(d,i,`<span class="dt">${d.d}</span><span class="dw">${d.w}</span>${d.hol?`<span class="tag">${d.hol}</span>`:''}`)).join('');
+  h+='<div class="c lab">BILLING_1<small>Daily 03:00</small></div>'+s.days.map((d,i)=>cell(d,i,d.bill?`<span class="blk ${d.hot?'hot':''}">${d.bill}${d.billNote?'<br>'+d.billNote:''}</span>`:'')).join('');
+  h+=`<div class="c lab">${s.feeLab}<small>${s.feeSub}</small></div>`+s.days.map((d,i)=>cell(d,i,d.fee?`<span class="blk ${d.feeCls||''}">${d.fee}</span>`:'')).join('');
+  h+=`<div class="c lab">Dates<small>due / LPC</small></div>`+s.days.map((d,i)=>cell(d,i,d.mk==='due'?'<span class="mk">Due</span>':d.mk==='lpc'?'<span class="mk lpc">LPC date</span>':'')).join('');
+  h+=`<div class="c lab">${s.billRow}<small>LPC switch</small></div>`+s.days.map((d,i)=>cell(d,i,`<span class="st">${chip(d.st)}</span>`)).join('');
+  tl.innerHTML=h;
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===key));
+  update();
+}
+function update(){
+  const s=S[key],n=s.days.length,d=s.days[cur];
+  tl.querySelectorAll('[data-i]').forEach(el=>{const i=+el.dataset.i;el.classList.toggle('future',i>cur);el.classList.toggle('now',i===cur)});
+  tl.querySelectorAll('.st').forEach(el=>{el.style.visibility=+el.parentNode.dataset.i<=cur?'visible':'hidden'});
+  sayday.textContent=`${d.w} ${d.d}`;
+  saytxt.textContent=d.say;
+  prog.style.width=((cur+1)/n*100)+'%';
+  const last=cur===n-1;big.hidden=!last;
+  if(last){bignum.textContent=s.out.n;bigtxt.textContent=s.out.t;big.className='big '+s.out.cls}
+  const now=tl.querySelector('.now');if(now&&playing){const sc=tl.parentNode;const x=now.offsetLeft-sc.clientWidth/2;sc.scrollTo({left:Math.max(0,x),behavior:reduce?'auto':'smooth'})}
+}
+function stop(){clearTimeout(timer);timer=null}
+function tick(){
+  stop();if(!playing)return;
+  const s=S[key];if(cur>=s.days.length-1){playing=false;playBtn.textContent='Play';return}
+  timer=setTimeout(()=>{cur++;update();tick()},s.days[cur].wk?800:2200);
+}
+function setPlay(p){playing=p;playBtn.textContent=p?'Pause':'Play';if(p&&cur>=S[key].days.length-1){cur=0;update()}tick()}
+function go(k){key=k;cur=reduce?S[k].days.length-1:0;render();tick()}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{stop();playing=!reduce;playBtn.textContent=playing?'Pause':'Play';go(b.dataset.s)}));
+playBtn.addEventListener('click',()=>setPlay(!playing));
+document.getElementById('b-next').addEventListener('click',()=>{setPlay(false);cur=Math.min(cur+1,S[key].days.length-1);update()});
+document.getElementById('b-prev').addEventListener('click',()=>{setPlay(false);cur=Math.max(cur-1,0);update()});
+document.getElementById('b-reset').addEventListener('click',()=>{cur=0;update();setPlay(true)});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')document.getElementById('b-next').click();if(e.key==='ArrowLeft')document.getElementById('b-prev').click()});
+playBtn.textContent=playing?'Pause':'Play';
+go('holiday');
+}
+</script>
+
+</body>
+</html>
