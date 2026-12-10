@@ -1,0 +1,1 @@
+[{"customer_id":"000123","status":"ACTIVE  ","amount":"1,200.50","address":{"city":"  Manila "},"tags":["one","two"],"items":[{"code":"A"},{"code":"B"}],"note":"NULL"},{"customer_id":"9007199254740993","status":"PENDING","amount":"99.50","address":{"city":"Cebu"},"tags":["two"],"items":[{"code":"C"}],"note":""}]

@@ -10,7 +10,9 @@ Laravel 13 (exact version in composer.lock), PHP 8.5, Composer 2, Blade, Vite 8,
 
 Responsive overview and placeholder pages for Health checks, Reports, Comparisons, and Environments. Navigation and the application health endpoint (/up) work. This endpoint checks Laravel's ability to boot, not Oracle CCS health.
 
-No Oracle connection, report ingestion, comparison logic, or authentication is implemented yet. All current pages are public and contain only scaffold content. Add authentication and authorization before introducing client data. The application database is separate from any future Oracle CCS source.
+The **JSON insights** module is implemented: authenticated multi-file upload, automatic profiling, weighted status cards, cross-tabs, charts, rule-based insights, filtered tables, and CSV export. Uploads belong to their authenticated owner and expire after 24 hours. Sign-in is invitation-only; administrators create accounts with `php artisan delco:create-user user@example.com --name="User Name"` and enter the password at the secure prompt.
+
+The other module pages remain placeholders. There is no direct Oracle connection or environment-to-environment comparison yet. The application database is separate from any future Oracle CCS source. See [the JSON insights guide](docs/json-insights.md) for setup, limits, security, and extension instructions.
 
 ## Local setup
 
@@ -47,7 +49,9 @@ npm run build
 
 The script installs locked dependencies, builds Vite assets including build-time dev dependencies, runs migrations, refreshes caches, signals queue workers, and reloads PHP-FPM. Both lockfiles are committed. Generated assets and dependencies are built on the server. Ensure storage and bootstrap/cache are writable by the site user. Enable HTTPS in Forge.
 
-No queue worker or scheduler is needed yet; configure these when jobs or scheduled reports are introduced. GitHub Actions runs checks, but Forge Quick Deploy is independent and does not wait for CI.
+Enable Forge's scheduler to run `php artisan schedule:run` every minute using the site's PHP binary and working directory. The registered `uploads:purge` command deletes expired files and parsed data; expired uploads are inaccessible even before the next purge. No queue worker is required. GitHub Actions runs checks, but Forge Quick Deploy is independent and does not wait for CI.
+
+For multi-file uploads, set PHP `upload_max_filesize=20M`, `post_max_size=110M`, `max_file_uploads=5`, `memory_limit=512M`, and `max_execution_time=120`; set Nginx `client_max_body_size 110m` and an appropriate FastCGI timeout. Reload services after changing their configuration. See the insights guide for MySQL packet size and backup-retention considerations.
 
 ## Structure
 
