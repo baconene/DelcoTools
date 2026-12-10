@@ -1,0 +1,31 @@
+@props(['title'])
+<!DOCTYPE html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Delco's workspace for Oracle CCS environment health reports and comparisons.">
+    <title>{{ $title }} · {{ config('app.name') }}</title>
+    <link rel="icon" href="{{ asset('favicon.svg') }}" type="image/svg+xml">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <aside class="sidebar">
+        <a class="brand" href="{{ route('dashboard') }}"><span class="brand-mark">D</span><span>DELCO<span class="brand-caption">Tools & insights</span></span></a>
+        <p class="nav-caption">WORKSPACE</p>
+        <nav aria-label="Main navigation">
+            <a href="{{ route('dashboard') }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif>Overview</a>
+            @foreach(config('delco.modules') as $slug => $module)
+                <a href="{{ route($slug) }}" @if(request()->routeIs($slug)) aria-current="page" @endif>{{ $module['title'] }}</a>
+            @endforeach
+        </nav>
+        <div class="sidebar-footer"><span class="system-label">ORACLE CCS</span><p>Environment intelligence<br>for your team.</p></div>
+    </aside>
+    <div class="workspace">
+        <header class="topbar"><span>Delco workspace <span class="separator">/</span> <strong>{{ $title }}</strong></span><span class="badge">Workspace preview</span></header>
+        <main id="main" tabindex="-1">{{ $slot }}</main>
+        <footer class="footer">Delco Tools <span>Oracle CCS reporting workspace</span></footer>
+    </div>
+</body>
+</html>
