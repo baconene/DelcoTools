@@ -12,7 +12,7 @@ Responsive overview and placeholder pages for Health checks, Reports, Comparison
 
 The **JSON insights** module is implemented: authenticated multi-file upload, automatic profiling, weighted status cards, cross-tabs, charts, rule-based insights, filtered tables, and CSV export. Uploads expire after 24 hours. **Sign-in is currently switched off** (`INSIGHTS_REQUIRE_LOGIN=false`): anyone who can reach the site can upload, and each upload is visible only to the browser session that created it. Set `INSIGHTS_REQUIRE_LOGIN=true` to restore invitation-only sign-in; administrators then create accounts with `php artisan delco:create-user user@example.com --name="User Name"` and enter the password at the secure prompt.
 
-Reports lists published pages from `config/delco.php` (currently the ADW-293 LPC holiday-race presentation, served from public/reports). The other module pages remain placeholders. There is no direct Oracle connection or environment-to-environment comparison yet. The application database is separate from any future Oracle CCS source. See [the JSON insights guide](docs/json-insights.md) for setup, limits, security, and extension instructions.
+Reports lists published pages from `config/delco.php` (currently the ADW-293 LPC holiday-race presentation, served from public/presentations; do not add a public/reports folder, it would hide the /reports page). The other module pages remain placeholders. There is no direct Oracle connection or environment-to-environment comparison yet. The application database is separate from any future Oracle CCS source. See [the JSON insights guide](docs/json-insights.md) for setup, limits, security, and extension instructions.
 
 ## Local setup
 

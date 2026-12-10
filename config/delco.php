@@ -18,7 +18,7 @@ return [
                     'title' => 'ADW-293: LPC holiday race',
                     'summary' => 'Animated timeline of how the Friday-only LATEFEE schedule and daily billing combined over Thanksgiving 2026 to cancel 9,556 Z4 late payment charges, with a normal week and the proposed fix.',
                     'date' => '2026-12-10',
-                    'url' => '/reports/adw-293-lpc-holiday-race.html',
+                    'url' => '/presentations/adw-293-lpc-holiday-race.html',
                 ],
             ],
         ],
