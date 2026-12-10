@@ -18,7 +18,7 @@ php artisan migrate --force
 php artisan delco:create-user user@example.com --name="User Name"
 ```
 
-Sign-in is controlled by `INSIGHTS_REQUIRE_LOGIN` (config `insights.require_login`) and is **off by default for now**. With it off, `/insights` is open, `/login` returns 404, and uploads are tied to a random token in the browser session: another browser or a cleared session cannot open them. Anyone who can reach the site can upload, so restrict access at the network or Forge level if the site is public. With it on, the account command prompts for and confirms a password; no default production account or password is supplied. Open `/login`, then `/insights`. Public registration is intentionally absent. Sessions are rotated at login and invalidated at logout, and login attempts are rate-limited.
+Sign-in is controlled by `DELCO_REQUIRE_LOGIN` (config `insights.require_login`) and is **on by default** for every page. With it off (local demos only), the workspace is open, `/login` returns 404, and uploads are tied to a random token in the browser session. With it on, the account command prompts for and confirms a password; no default production account or password is supplied. Open `/login`, then `/insights`. Public registration is intentionally absent. Sessions are rotated at login and invalidated at logout, and login attempts are rate-limited.
 
 The added runtime Composer package is `halaxa/json-machine:^1.2`. If porting this feature to another project, install it with:
 

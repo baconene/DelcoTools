@@ -213,7 +213,7 @@ class JsonInsightsTest extends TestCase
     public function test_login_logout_and_login_throttling(): void
     {
         $user = User::factory()->create(['password' => 'a-long-test-password']);
-        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'a-long-test-password'])->assertRedirect(route('insights.index'));
+        $this->post(route('login.store'), ['email' => $user->email, 'password' => 'a-long-test-password'])->assertRedirect(route('dashboard'));
         $this->assertAuthenticatedAs($user);
         $this->post(route('logout'))->assertRedirect(route('login'));
         $this->assertGuest();

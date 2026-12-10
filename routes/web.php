@@ -6,11 +6,11 @@ use App\Http\Middleware\InsightAccess;
 use App\Http\Middleware\PrivateInsightResponse;
 use Illuminate\Support\Facades\Route;
 
-Route::view('/', 'dashboard')->name('dashboard');
-
-foreach (config('delco.modules') as $slug => $module) {
-    Route::view('/'.$slug, 'module', ['module' => $module])->name($slug);
-}
+/*
+ * Sign-in is required for every page below except /login (config insights.require_login, on by default).
+ * Open without sign-in: /login, the /up health check, and static files in public/ such as
+ * public/presentations/adw-293-lpc-holiday-race.html, which the web server serves without Laravel.
+ */
 
 Route::middleware([PrivateInsightResponse::class, InsightAccess::class.':login', 'guest'])->group(function () {
     Route::get('/login', [AuthController::class, 'create'])->name('login');
@@ -19,6 +19,14 @@ Route::middleware([PrivateInsightResponse::class, InsightAccess::class.':login',
 
 Route::middleware([PrivateInsightResponse::class, InsightAccess::class.':login', 'auth'])->group(function () {
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
+});
+
+Route::middleware([InsightAccess::class.':app'])->group(function () {
+    Route::view('/', 'dashboard')->name('dashboard');
+
+    foreach (config('delco.modules') as $slug => $module) {
+        Route::view('/'.$slug, 'module', ['module' => $module])->name($slug);
+    }
 });
 
 Route::middleware([PrivateInsightResponse::class, InsightAccess::class.':app'])->group(function () {

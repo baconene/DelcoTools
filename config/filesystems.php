@@ -41,7 +41,7 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            'serve' => false, // no unauthenticated storage/{path} routes; uploads are private
             'throw' => false,
             'report' => false,
         ],

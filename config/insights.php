@@ -1,8 +1,9 @@
 <?php
 
 return [
-    // Sign-in for JSON insights. Off for now: each browser session sees only its own uploads.
-    'require_login' => (bool) env('INSIGHTS_REQUIRE_LOGIN', false),
+    // Sign-in for the whole workspace (on by default). Only /login, /up and static files in public/ are open.
+    // Set DELCO_REQUIRE_LOGIN=false for local demos; uploads are then tied to the browser session.
+    'require_login' => (bool) env('DELCO_REQUIRE_LOGIN', true),
     'max_file_kb' => 20480,
     'max_files' => 5,
     'stream_threshold_bytes' => 5 * 1024 * 1024,
