@@ -68,6 +68,28 @@ button.primary{background:var(--ink);color:var(--bg)}
 .tally div{font-size:14px;color:var(--mute)}
 .tally b{display:block;font-size:28px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+/* parsed-log charts: HTML bar rows, each a filter toggle */
+.viz{--bar:light-dark(#3d3d3a,#cfcfca);--track:light-dark(#efefeb,#2c2c2a);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:4px 0 10px}
+.panel{border:1px solid var(--line);padding:12px 12px 8px}
+.panel h4{margin:0 0 8px;color:var(--ink);font-size:14px}
+.bars{display:flex;flex-direction:column;gap:2px}
+.bar{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(7.5em,max-content) minmax(40px,1fr) max-content;align-items:center;gap:10px;padding:6px 6px;cursor:pointer;border-radius:2px;min-height:34px;font-size:13.5px}
+.bar:hover{background:var(--plane)}
+.bar:focus-visible{outline:3px solid var(--yel);outline-offset:1px}
+.bar[aria-pressed=true]{background:var(--plane);box-shadow:inset 3px 0 0 var(--ink)}
+.bar.dim .lab,.bar.dim .val{color:var(--mute)}
+.bar.dim .fill{opacity:.35}
+.bar .lab{font-family:var(--mono);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .trk{height:10px;background:var(--track);border-radius:0 4px 4px 0;position:relative}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;min-width:2px;background:var(--bar);border-radius:0 4px 4px 0}
+.bar .val{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.bar .val small{color:var(--mute);margin-left:6px;font-size:12px}
+.fill.ok{background:var(--ok)}.fill.skip{background:var(--mute)}.fill.warn{background:var(--yel)}.fill.err{background:var(--red)}
+.bars .more{font-size:12.5px;color:var(--mute);padding:4px 6px}
+.filt{font-size:14px;color:var(--mute);margin:0 0 12px}
+.filt b{color:var(--ink)}
+button.link{min-height:0;padding:0;border:0;background:none;text-decoration:underline;color:var(--ink);font-size:14px}
+@media(max-width:980px){.viz{grid-template-columns:minmax(0,1fr)}}
 table.prev{font-size:13.5px}
 table.prev td{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
 table.prev td:last-child{white-space:normal;min-width:16em;font-family:inherit;font-size:13.5px}
@@ -227,7 +249,7 @@ CMLPCDT UPDATE <b>UPDATED</b> acct 0000000001 bill 000000000011 cycle Z4 due 202
 
 <section class="s" id="parser"><div class="no">04</div><div>
   <h2>Turn the batch log into a CSV</h2>
-  <p>Download the log of a <span class="m">CMLPCDT</span> run from Batch Run Tree, then open it here. Every <span class="m">CMLPCDT</span> line becomes one row with the mode, marker, account, bill, cycle, due date and old and new LPC date. Other lines in the log are ignored.</p>
+  <p>Download the log of a <span class="m">CMLPCDT</span> run from Batch Run Tree, then open it here. Every <span class="m">CMLPCDT</span> line becomes one row with the mode, marker, account, bill, cycle, due date and old and new LPC date. Other lines in the log are ignored. Charts then show the lines by outcome, bill cycle and date move; click a bar to narrow the table and the CSV to those lines.</p>
   <div class="drop" id="drop">
     <input type="file" id="logFile" accept=".log,.txt,.csv,text/plain">
     <label for="logFile" class="btn">Choose log file</label>
@@ -245,6 +267,12 @@ CMLPCDT UPDATE <b>UPDATED</b> acct 0000000001 bill 000000000011 cycle Z4 due 202
   <div id="result" hidden>
     <p class="sum" id="sum" aria-live="polite"></p>
     <div class="tally" id="tally"></div>
+    <div class="viz" id="viz">
+      <section class="panel" aria-labelledby="vzMk"><h4 id="vzMk">Lines by outcome</h4><div class="bars" id="barMarker"></div></section>
+      <section class="panel" aria-labelledby="vzCy"><h4 id="vzCy">Lines by bill cycle</h4><div class="bars" id="barCycle"></div></section>
+      <section class="panel" aria-labelledby="vzMv"><h4 id="vzMv">LPC date moves</h4><div class="bars" id="barMove"></div></section>
+    </div>
+    <p class="filt" id="filt" aria-live="polite"><span id="filtTxt">Click a bar to filter the table and the CSV. Click it again to remove the filter.</span> <button type="button" id="filtClear" class="link" hidden>Clear filters</button></p>
     <div class="acts">
       <button type="button" id="dl" class="primary">Download CSV</button>
       <button type="button" id="clear">Clear</button>
@@ -769,10 +797,85 @@ SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARG
     return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }
 
-  function csv() {
+  function csv(list) {
     var lines = [COLS.join(',')];
-    rows.forEach(function (r) { lines.push(COLS.map(function (c) { return cell(c, r[c]); }).join(',')); });
+    list.forEach(function (r) { lines.push(COLS.map(function (c) { return cell(c, r[c]); }).join(',')); });
     return '﻿' + lines.join('\r\n') + '\r\n';
+  }
+
+  /* ---- charts: three dimensions, each bar a filter toggle (cross-filtered) ---- */
+  var DIMS = {
+    marker: { el: 'barMarker', name: 'outcome', key: function (r) { return r.marker; } },
+    cycle: { el: 'barCycle', name: 'cycle', key: function (r) { return r.bill_cycle || '(none)'; } },
+    move: { el: 'barMove', name: 'date move', key: function (r) { return r.lpc_date_from ? r.lpc_date_from + ' → ' + (r.lpc_date_to || '?') : '(no dates)'; } }
+  };
+  var MAX_BARS = 8, filt = {};
+  function status(m) {
+    if (m === 'WOULD-UPDATE' || m === 'UPDATED') return 'ok';
+    if (/^SKIP/.test(m)) return 'skip';
+    if (m === 'WARNING') return 'warn';
+    if (/^ERROR/.test(m)) return 'err';
+    return '';
+  }
+  function passes(r, skip) {
+    for (var d in filt) if (d !== skip && DIMS[d].key(r) !== filt[d]) return false;
+    return true;
+  }
+  function filtered() { return rows.filter(function (r) { return passes(r, null); }); }
+  function fmt(n) { return n.toLocaleString(); }
+
+  function drawDim(d) {
+    var dim = DIMS[d], box = $(dim.el), counts = {}, total = 0;
+    rows.forEach(function (r) { if (!passes(r, d)) return; var k = dim.key(r); counts[k] = (counts[k] || 0) + 1; total++; });
+    var keys = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a] || (a < b ? -1 : 1); });
+    if (filt[d] && keys.indexOf(filt[d]) < 0) keys.unshift(filt[d]);
+    var shown = keys.slice(0, MAX_BARS), rest = keys.slice(MAX_BARS);
+    var max = shown.reduce(function (m, k) { return Math.max(m, counts[k] || 0); }, 0) || 1;
+    box.textContent = '';
+    shown.forEach(function (k) {
+      var n = counts[k] || 0, pct = total ? Math.round(n * 1000 / total) / 10 : 0, on = filt[d] === k;
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'bar' + (filt[d] && !on ? ' dim' : '');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.title = k + ': ' + fmt(n) + ' line' + (n === 1 ? '' : 's') + ' (' + pct + '%). ' + (on ? 'Click to remove this filter.' : 'Click to show only these.');
+      var lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = k;
+      var trk = document.createElement('span'); trk.className = 'trk';
+      var fill = document.createElement('span'); fill.className = 'fill' + (d === 'marker' ? ' ' + status(k) : '');
+      fill.style.width = (n / max * 100) + '%'; trk.appendChild(fill);
+      var val = document.createElement('span'); val.className = 'val'; val.textContent = fmt(n);
+      var sm = document.createElement('small'); sm.textContent = pct + '%'; val.appendChild(sm);
+      b.appendChild(lab); b.appendChild(trk); b.appendChild(val);
+      b.addEventListener('click', function () { if (filt[d] === k) delete filt[d]; else filt[d] = k; render(); });
+      box.appendChild(b);
+    });
+    if (rest.length) {
+      var more = document.createElement('div'); more.className = 'more';
+      var rn = rest.reduce(function (s, k) { return s + counts[k]; }, 0);
+      more.textContent = '+ ' + rest.length + ' more (' + fmt(rn) + ' lines) - see the CSV';
+      box.appendChild(more);
+    }
+  }
+
+  function render() {
+    Object.keys(DIMS).forEach(drawDim);
+    var list = filtered(), on = Object.keys(filt);
+    var ft = $('filtTxt'); ft.textContent = '';
+    if (on.length) {
+      ft.appendChild(document.createTextNode('Showing '));
+      var b1 = document.createElement('b'); b1.textContent = fmt(list.length); ft.appendChild(b1);
+      ft.appendChild(document.createTextNode(' of ' + fmt(rows.length) + ' lines: ' + on.map(function (d) { return DIMS[d].name + ' ' + filt[d]; }).join(', ') + '.'));
+    } else {
+      ft.textContent = 'Click a bar to filter the table and the CSV. Click it again to remove the filter.';
+    }
+    $('filtClear').hidden = !on.length;
+    $('dl').textContent = on.length ? 'Download CSV (' + fmt(list.length) + ' filtered lines)' : 'Download CSV';
+    var tb = $('rows'); tb.textContent = '';
+    list.slice(0, 50).forEach(function (r) {
+      var tr = document.createElement('tr');
+      COLS.forEach(function (c) { var td = document.createElement('td'); td.textContent = r[c] == null ? '' : r[c]; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+    $('more').textContent = list.length > 50 ? 'Showing the first 50 of ' + fmt(list.length) + ' rows. The CSV has all of them.' : '';
   }
 
   function show() {
@@ -789,19 +892,13 @@ SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARG
       var div = document.createElement('div'), b = document.createElement('b');
       b.textContent = tally[k].toLocaleString(); div.appendChild(b); div.appendChild(document.createTextNode(k)); t.appendChild(div);
     });
-    var tb = $('rows'); tb.textContent = '';
-    rows.slice(0, 50).forEach(function (r) {
-      var tr = document.createElement('tr');
-      COLS.forEach(function (c) { var td = document.createElement('td'); td.textContent = r[c] == null ? '' : r[c]; tr.appendChild(td); });
-      tb.appendChild(tr);
-    });
-    $('more').textContent = rows.length > 50 ? 'Showing the first 50 of ' + rows.length.toLocaleString() + ' rows. The CSV has all of them.' : '';
+    render();
   }
 
   var lastText = '';
   function load(text, name) {
     lastText = text; sourceName = name || 'pasted text';
-    var p = parse(text); rows = p.rows; dropped = p.dups; show();
+    var p = parse(text); rows = p.rows; dropped = p.dups; filt = {}; show();
   }
 
   function readFile(f) {
@@ -815,10 +912,12 @@ SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARG
   $('logFile').addEventListener('change', function (e) { readFile(e.target.files[0]); e.target.value = ''; });
   $('parsePaste').addEventListener('click', function () { load($('logText').value, 'pasted text'); });
   ['optDup', 'optText'].forEach(function (id) { $(id).addEventListener('change', function () { if (lastText) load(lastText, sourceName); }); });
-  $('clear').addEventListener('click', function () { rows = []; lastText = ''; $('logText').value = ''; show(); $('empty').hidden = true; });
+  $('clear').addEventListener('click', function () { rows = []; filt = {}; lastText = ''; $('logText').value = ''; show(); $('empty').hidden = true; });
+  $('filtClear').addEventListener('click', function () { filt = {}; render(); });
   $('dl').addEventListener('click', function () {
-    var blob = new Blob([csv()], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.download = sourceName.replace(/\.[^.]*$/, '').replace(/[^\w.-]+/g, '_') + '.csv';
+    var isF = Object.keys(filt).length > 0;
+    var blob = new Blob([csv(filtered())], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.download = sourceName.replace(/\.[^.]*$/, '').replace(/[^\w.-]+/g, '_') + (isF ? '-filtered' : '') + '.csv';
     a.href = url; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   });
