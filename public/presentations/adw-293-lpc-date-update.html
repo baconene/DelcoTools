@@ -182,7 +182,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-si
 <section class="s"><div class="no">01</div><div>
   <h2>What the batch changes, and what it leaves alone</h2>
   <div class="three">
-    <div><h3>Select</h3><p>Every completed bill whose LPC is still pending: <span class="m">LATE_PAY_CHARGE_SW = 'Y'</span> with an LPC date. LATEPYMT sets the switch to <span class="m">'N'</span> once it processes a bill, so this is only the bills still waiting.</p></div>
+    <div><h3>Select</h3><p>Completed bills whose LPC is still pending (<span class="m">LATE_PAY_CHARGE_SW = 'Y'</span>) and whose LPC date is one of the target dates. The target dates are bound into the select SQL, so only those bills are read; a run for a few bills takes seconds, not a pass over every pending LPC.</p></div>
     <div><h3>Check</h3><p>Each bill is read again. It is in scope only if its LPC date is one of the target dates (and its cycle, when given). The new date must be after the bill's due date; if not, the bill is skipped and logged.</p></div>
     <div><h3>Change</h3><p>Only <span class="m">LATE_PAY_CHARGE_DT</span>, set through the bill's own DTO. The switch stays <span class="m">'Y'</span>, no amount or financial transaction changes, and no LPC is created. LATEPYMT charges the bill on its next run on or after the new date.</p></div>
   </div>
@@ -322,7 +322,7 @@ GROUP  BY B.LATE_PAY_CHARGE_SW;</pre>
       <span class="ev">F1BR · Select Records</span><span class="ar"></span>
       <span class="ob"><small>Algorithm</small><b class="m">CMLPCDTSEL</b><small>param 1 = select SQL</small></span><span class="ar"></span>
       <span class="ob"><small>Algorithm type</small><b class="m">CMLPCDTSEL</b><small>Plug-In Script</small></span><span class="ar"></span>
-      <span class="ob sc"><small>Plug-in script</small><b class="m">CMLPCDTSEL</b><small>JOBS · BILL_ID</small></span>
+      <span class="ob sc"><small>Plug-in script</small><b class="m">CMLPCDTSEL</b><small>JOBS · BILL_ID · binds targetLpcDates</small></span>
     </div>
     <div class="ln">
       <span class="ev">F1BP · Process Record</span><span class="ar"></span>
@@ -384,15 +384,15 @@ GROUP  BY B.LATE_PAY_CHARGE_SW;</pre>
     </tbody>
   </table></div>
   <h4>Select SQL (algorithm CMLPCDTSEL, parameter 1)</h4>
-  <pre>SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARGE_SW = 'Y' AND B.LATE_PAY_CHARGE_DT IS NOT NULL ORDER BY B.BILL_ID</pre>
-  <p class="note">The select takes only the pending-LPC bills. The run parameters are applied per bill by <span class="m">CMLPCDTPRC</span>, because the select SQL can only use the framework's own bind values.</p>
+  <pre>SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARGE_SW = 'Y' AND B.LATE_PAY_CHARGE_DT IS NOT NULL AND INSTR(',' || REPLACE(:targetLpcDates, ' ', ',') || ',', ',' || TO_CHAR(B.LATE_PAY_CHARGE_DT, 'YYYY-MM-DD') || ',') &gt; 0 ORDER BY B.BILL_ID</pre>
+  <p class="note">The select takes only pending-LPC bills on the target dates: <span class="m">CMLPCDTSEL</span> binds the batch parameter <span class="m">targetLpcDates</span> to <span class="m">:targetLpcDates</span>, as DELCO's own select scripts bind batch parameters. <span class="m">billCycle</span> and <span class="m">billId</span> are applied per bill by <span class="m">CMLPCDTPRC</span>.</p>
 
   <h3>3 · Plug-in scripts</h3>
   <p>Both are script type Plug-In Script, script engine version <span class="m">F130</span>, with the plug-in's own data area <span class="m">parm</span>. Source in section 09.</p>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Script</th><th>Algorithm entity</th><th>Step</th><th>Type</th><th>Content</th></tr></thead>
     <tbody>
-      <tr><td class="m" data-l="Script">CMLPCDTSEL</td><td data-l="Algorithm entity">Select Records</td><td data-l="Step">10</td><td data-l="Type">Edit Data</td><td data-l="Content"><span class="m">move 'JOBS' to "parm/hard/batchStrategy";</span><br><span class="m">move 'BILL_ID' to "parm/hard/keyField";</span></td></tr>
+      <tr><td class="m" data-l="Script">CMLPCDTSEL</td><td data-l="Algorithm entity">Select Records</td><td data-l="Step">10</td><td data-l="Type">Edit Data</td><td data-l="Content"><span class="m">move 'JOBS' to "parm/hard/batchStrategy";</span><br><span class="m">move 'BILL_ID' to "parm/hard/keyField";</span><br><span class="m">move 'targetLpcDates' to "parm/hard/bindVariables/+Bind/name";</span><br><span class="m">move "parm/hard/batchParms/BatchParm[name='targetLpcDates']/value" to "parm/hard/bindVariables/Bind[last()]/value";</span></td></tr>
       <tr><td class="m" data-l="Script">CMLPCDTPRC</td><td data-l="Algorithm entity">Process Record</td><td data-l="Step">10</td><td data-l="Type">Edit Data</td><td data-l="Content">If a bill was selected, <span class="m">invokeGroovy 'processBill';</span></td></tr>
       <tr><td class="m" data-l="Script">CMLPCDTPRC</td><td data-l="Algorithm entity">Process Record</td><td data-l="Step">200–250</td><td data-l="Type">Groovy Members</td><td data-l="Content">One step per method: <span class="m">processBill</span>, <span class="m">parmError</span>, <span class="m">splitList</span>, <span class="m">inList</span>, <span class="m">parseIsoDate</span>, <span class="m">trimOrEmpty</span></td></tr>
       <tr><td class="m" data-l="Script">CMLPCDTPRC</td><td data-l="Algorithm entity">Process Record</td><td data-l="Step">980</td><td data-l="Type">Groovy Imports</td><td data-l="Content">The six imports at the top of the source, without the base class</td></tr>
@@ -663,16 +663,22 @@ class CMLPCDTPRC extends BatchProcessRecordAlgorithmSpot_GroovyImpl {
  *
  *  Select Records plug-in script CMLPCDTSEL for batch CMLPCDT ("LPC date update").
  *
- *  Selects every bill whose late payment charge is still pending: completed bills with
- *  LATE_PAY_CHARGE_SW = 'Y' and a LATE_PAY_CHARGE_DT. LATEPYMT sets the switch to 'N' once it
- *  has processed a bill, so this set is only the bills still waiting for their LPC.
- *  The run filters (targetLpcDates, billCycle, billId) are applied per bill by the process
- *  script CMLPCDTPRC, because only :f1.batchCode, :f1.batchNumber and :f1.businessDate can be
- *  bound in this SQL (same constraint and pattern as CMLPCRSTSEL, tdd-v1).
+ *  Selects only the bills the run can change: completed bills whose LPC is still pending
+ *  (LATE_PAY_CHARGE_SW = 'Y') and whose LATE_PAY_CHARGE_DT is one of the batch parameter
+ *  targetLpcDates. billCycle and billId are still applied per bill by CMLPCDTPRC, which also
+ *  re-checks the date.
+ *
+ *  Revision 2026-12-15: the first version selected EVERY pending-LPC bill (about 27,000 in
+ *  DELCO test) and left all filtering to CMLPCDTPRC, so a REPORT run for 2 bills ran for a
+ *  long time in one thread. The target dates are now bound into the SQL.
+ *
+ *  Binding: the same mechanism as DELCO's own Select Records script CMPDBSR (DELCO export,
+ *  2026-12-15). The script adds a Bind to parm/hard/bindVariables with the bind name and the
+ *  value of the batch parameter of the same name; the framework binds it to :targetLpcDates.
+ *  No field name is given, so the value is bound as plain text.
  *
  *  The SQL is NOT built by this script. For a plug-in script select algorithm the framework
- *  reads the SQL from the ALGORITHM'S FIRST PARAMETER. The script only returns the batch
- *  strategy and key field.
+ *  reads the SQL from the ALGORITHM'S FIRST PARAMETER.
  */
 
 /* ---------------------------------------------------------------------
@@ -680,19 +686,21 @@ class CMLPCDTPRC extends BatchProcessRecordAlgorithmSpot_GroovyImpl {
 
     move 'JOBS'    to "parm/hard/batchStrategy";
     move 'BILL_ID' to "parm/hard/keyField";
+    move 'targetLpcDates' to "parm/hard/bindVariables/+Bind/name";
+    move "parm/hard/batchParms/BatchParm[name='targetLpcDates']/value" to "parm/hard/bindVariables/Bind[last()]/value";
 
    ---------------------------------------------------------------------
    ALGORITHM TYPE CMLPCDTSEL
      Algorithm Entity : Batch Control - Select Records
      Program Type     : Plug-In Script
      Program Name     : CMLPCDTSEL
-     Parameters       : Seq 1  "SQL Statement"   Required = Y
+     Parameters       : Seq 1  "SQL"   Required = Y
 
    ALGORITHM CMLPCDTSEL
      Algorithm Type   : CMLPCDTSEL
      Seq 1 value (enter on ONE line in the algorithm parameter):
 
-SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARGE_SW = 'Y' AND B.LATE_PAY_CHARGE_DT IS NOT NULL ORDER BY B.BILL_ID
+SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARGE_SW = 'Y' AND B.LATE_PAY_CHARGE_DT IS NOT NULL AND INSTR(',' || REPLACE(:targetLpcDates, ' ', ',') || ',', ',' || TO_CHAR(B.LATE_PAY_CHARGE_DT, 'YYYY-MM-DD') || ',') &gt; 0 ORDER BY B.BILL_ID
 
    Same SQL, formatted:
 
@@ -701,17 +709,20 @@ SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARG
      WHERE  B.BILL_STAT_FLG       = 'C'
      AND    B.LATE_PAY_CHARGE_SW  = 'Y'
      AND    B.LATE_PAY_CHARGE_DT IS NOT NULL
+     AND    INSTR(',' || REPLACE(:targetLpcDates, ' ', ',') || ',',
+                  ',' || TO_CHAR(B.LATE_PAY_CHARGE_DT, 'YYYY-MM-DD') || ',') &gt; 0
      ORDER  BY B.BILL_ID
 
-   No date arithmetic and no custom binds, so nothing here depends on bind support
-   beyond the framework's own. Run pre-impact query P1 (README) to see how many bills
-   this selects before the first run.
+   targetLpcDates "2026-11-20" or "2026-11-20, 2026-11-23" becomes ",2026-11-20,"
+   or ",2026-11-20,,2026-11-23,", and each bill's LPC date (",YYYY-MM-DD,") must be inside
+   it. Commas and spaces both separate dates, as in CMLPCDTPRC. A malformed target date simply
+   matches nothing here; CMLPCDTPRC reports ERROR-PARM only for bills it is given, so check
+   that the Report count is not zero (P2).
 
    Rules enforced by the framework on this SQL:
      - must start with SELECT
      - job-level ('JOBS') SQL must NOT contain BETWEEN :f1.lowId AND :f1.highId
-     - every :bind must have a value; only :f1.batchCode, :f1.batchNumber,
-       :f1.businessDate are supplied automatically
+     - every :bind must have a value: targetLpcDates is a required batch parameter
    --------------------------------------------------------------------- */</pre></details>
 </div></section>
 
