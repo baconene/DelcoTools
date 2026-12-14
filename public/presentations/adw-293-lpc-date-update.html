@@ -500,24 +500,24 @@ class CMLPCDTPRC extends BatchProcessRecordAlgorithmSpot_GroovyImpl {
         // ---- validate parameters: a bad value puts the unit in error and updates nothing ----
         List&lt;Date&gt; targets = new ArrayList&lt;Date&gt;()
         if (isEmptyOrNull(targetsParm)) {
-            parmError(prefix, billId, "targetLpcDates is required")
+            parmError(prefix, billId, "targetLpcDates", "", "targetLpcDates is required")
         }
         for (String part : splitList(targetsParm)) {
             Date d = parseIsoDate(part)
             if (isNull(d)) {
-                parmError(prefix, billId, "targetLpcDates value is not YYYY-MM-DD: '" + part + "'")
+                parmError(prefix, billId, "targetLpcDates", targetsParm, "targetLpcDates value is not YYYY-MM-DD: '" + part + "'")
             }
             targets.add(d)
         }
         if (targets.isEmpty()) {
-            parmError(prefix, billId, "targetLpcDates has no date")
+            parmError(prefix, billId, "targetLpcDates", targetsParm, "targetLpcDates has no date")
         }
         Date newDate = parseIsoDate(newDateParm)
         if (isNull(newDate)) {
-            parmError(prefix, billId, "newLpcDate missing or not YYYY-MM-DD: '" + newDateParm + "'")
+            parmError(prefix, billId, "newLpcDate", trimOrEmpty(newDateParm), "newLpcDate missing or not YYYY-MM-DD: '" + newDateParm + "'")
         }
         if (inList(targets, newDate)) {
-            parmError(prefix, billId, "newLpcDate " + newDate.toString() + " is also a target date")
+            parmError(prefix, billId, "newLpcDate", newDate.toString(), "newLpcDate " + newDate.toString() + " is also a target date")
         }
         List&lt;String&gt; cycles = new ArrayList&lt;String&gt;()
         for (String c : splitList(cycleParm)) {
@@ -585,11 +585,15 @@ class CMLPCDTPRC extends BatchProcessRecordAlgorithmSpot_GroovyImpl {
         }
 
         // ---- UPDATE through the Bill DTO: only LATE_PAY_CHARGE_DT changes ----
+        // (Never construct a JDK exception class: DELCO's SecureAST rejects it at compile.
+        //  Errors go through the framework's addError, see parmError.)
+        Bill bill = new Bill_Id(billId).getEntity()
+        if (isNull(bill)) {
+            // The SQL above just read this bill, so this should not happen; log it and skip.
+            logger.info(prefix + " ERROR" + billTxt + " bill entity not found - skipped")
+            return
+        }
         try {
-            Bill bill = new Bill_Id(billId).getEntity()
-            if (isNull(bill)) {
-                throw new RuntimeException("bill entity not found")
-            }
             Bill_DTO dto = bill.getDTO()
             dto.setLatePaymentChargeDate(newDate)
             bill.setDTO(dto)
@@ -603,11 +607,16 @@ class CMLPCDTPRC extends BatchProcessRecordAlgorithmSpot_GroovyImpl {
 
 // 30: helpers
 
-    /** Logs ERROR-PARM and throws so the unit ends in error; nothing is updated. */
-    private void parmError(String prefix, String billId, String reason) {
-        String msg = prefix + " ERROR-PARM bill " + billId + " " + reason
-        logger.info(msg)
-        throw new RuntimeException(msg)
+    /** Logs ERROR-PARM, then addError, which throws ApplicationError: the unit ends in error and
+     *  nothing is updated. Framework messages (spl-base 4.5 StandardMessages, category 11001):
+     *  1314 batchSoftParmRequired(name), 1312 batchSoftParmHasInvalidValue(name, value). */
+    private void parmError(String prefix, String billId, String parmName, String parmValue, String reason) {
+        logger.info(prefix + " ERROR-PARM bill " + billId + " " + reason)
+        if (isEmptyOrNull(parmValue)) {
+            addError(11001, 1314, parmName)
+        } else {
+            addError(11001, 1312, parmName, parmValue)
+        }
     }
 
     /** Splits "a, b c" into [a, b, c]; blank gives an empty list. */
