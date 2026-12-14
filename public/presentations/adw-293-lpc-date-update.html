@@ -96,10 +96,26 @@ details{margin:0 0 10px;border-top:1px solid var(--line);padding-top:8px}
 summary{cursor:pointer;font-weight:700;margin-bottom:8px}
 summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 pre.code{max-height:620px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--mute)}
+table.kv td:first-child{width:15em;color:var(--mute)}
+/* configuration wiring */
+.wire{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 0;min-width:900px;margin:14px 0 6px}
+.wire .bc{grid-row:1/3;border:2px solid var(--ink);padding:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;margin-right:18px;position:relative}
+.wire .bc::after{content:"";position:absolute;right:-19px;top:25%;bottom:25%;width:18px;border:1px solid var(--ink);border-left:0}
+.wire small{font-size:13px;color:var(--mute)}
+.wire b{font-size:15px;font-weight:600}
+.wire .ln{display:grid;grid-template-columns:150px 22px repeat(3,minmax(0,1fr) 22px);align-items:center}
+.wire .ln>.ob:last-child{grid-column:span 2}
+.wire .ev{font-size:13px;font-weight:700;padding:0 8px 0 14px}
+.wire .ob{border:1px solid var(--line);background:var(--plane);padding:8px 10px;display:flex;flex-direction:column;gap:1px}
+.wire .ob.sc{border-color:var(--ink);background:var(--bg)}
+.wire .ar{height:1px;background:var(--ink);position:relative}
+.wire .ar::after{content:"";position:absolute;right:0;top:-4px;border:4.5px solid transparent;border-left:7px solid var(--ink);border-right:0}
 footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
 @media(max-width:860px){.three,.say{grid-template-columns:minmax(0,1fr);gap:18px}}
 @media(max-width:600px){section.s{grid-template-columns:minmax(0,1fr)}.no{padding:0 0 4px}h2{font-size:24px}
   .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
+  table.kv td:first-child{width:100%}
   .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
 </style>
 </head>
@@ -298,20 +314,91 @@ GROUP  BY B.LATE_PAY_CHARGE_SW;</pre>
 </div></section>
 
 <section class="s"><div class="no">07</div><div>
-  <h2>Configuration</h2>
-  <div class="scroll"><table class="stack">
-    <thead><tr><th>Object</th><th>Name</th><th>Setting</th></tr></thead>
+  <h2>Configuration: seven objects, wired by two system events</h2>
+  <p>CMLPCDT is a plug-in driven batch: the batch control names no Java program of its own. It points at one algorithm for each system event, each algorithm uses an algorithm type of the same name, and each algorithm type runs a plug-in script of the same name.</p>
+  <div class="scroll"><div class="wire" role="img" aria-label="Batch control CMLPCDT: system event Select Records uses algorithm, algorithm type and plug-in script CMLPCDTSEL; system event Process Record uses algorithm, algorithm type and plug-in script CMLPCDTPRC.">
+    <div class="bc"><small>Batch control</small><b class="m">CMLPCDT</b><small>10 parameters</small></div>
+    <div class="ln">
+      <span class="ev">F1BR · Select Records</span><span class="ar"></span>
+      <span class="ob"><small>Algorithm</small><b class="m">CMLPCDTSEL</b><small>param 1 = select SQL</small></span><span class="ar"></span>
+      <span class="ob"><small>Algorithm type</small><b class="m">CMLPCDTSEL</b><small>Plug-In Script</small></span><span class="ar"></span>
+      <span class="ob sc"><small>Plug-in script</small><b class="m">CMLPCDTSEL</b><small>JOBS · BILL_ID</small></span>
+    </div>
+    <div class="ln">
+      <span class="ev">F1BP · Process Record</span><span class="ar"></span>
+      <span class="ob"><small>Algorithm</small><b class="m">CMLPCDTPRC</b><small>no parameters</small></span><span class="ar"></span>
+      <span class="ob"><small>Algorithm type</small><b class="m">CMLPCDTPRC</b><small>Plug-In Script</small></span><span class="ar"></span>
+      <span class="ob sc"><small>Plug-in script</small><b class="m">CMLPCDTPRC</b><small>Groovy · one bill per call</small></span>
+    </div>
+  </div></div>
+
+  <h3>Install</h3>
+  <p>Either import the CMA bundle <span class="m">CMLPCDT.bundle.xml</span> (all seven objects, built in the format of DELCO's own batch exports; kept with the scripts, not on this page), or create the objects by hand in the order below: scripts, algorithm types, algorithms, then the batch control. Either way, open each plug-in script afterwards and let the script editor compile it before the first run.</p>
+
+  <h3>1 · Batch control <span class="m">CMLPCDT</span></h3>
+  <div class="scroll"><table class="stack kv">
+    <thead><tr><th>Field</th><th>Value</th></tr></thead>
     <tbody>
-      <tr><td data-l="Object">Batch control</td><td class="m" data-l="Name">CMLPCDT</td><td data-l="Setting">Plug-in driven. Select Records algorithm <span class="m">CMLPCDTSEL</span>, Process Record algorithm <span class="m">CMLPCDTPRC</span>. The five parameters above. Threads as for other bill batches.</td></tr>
-      <tr><td data-l="Object">Service script</td><td class="m" data-l="Name">CMLPCDTSEL</td><td data-l="Setting">Edit Data only: batch strategy <span class="m">JOBS</span>, key field <span class="m">BILL_ID</span>.</td></tr>
-      <tr><td data-l="Object">Algorithm type and algorithm</td><td class="m" data-l="Name">CMLPCDTSEL</td><td data-l="Setting">Batch Control - Select Records, plug-in script <span class="m">CMLPCDTSEL</span>. Parameter 1 "SQL Statement" (required) holds the select SQL below, on one line.</td></tr>
-      <tr><td data-l="Object">Service script</td><td class="m" data-l="Name">CMLPCDTPRC</td><td data-l="Setting">Groovy, Batch Process Record. Step 10 Edit Data calls <span class="m">processBill</span>.</td></tr>
-      <tr><td data-l="Object">Algorithm type and algorithm</td><td class="m" data-l="Name">CMLPCDTPRC</td><td data-l="Setting">Batch Control - Process Record, plug-in script <span class="m">CMLPCDTPRC</span>. No parameters.</td></tr>
+      <tr><td data-l="Field">Description</td><td data-l="Value">CM LPC Date Bulk Update (ADW-293)</td></tr>
+      <tr><td data-l="Field">Batch control type</td><td data-l="Value">Not Timed <span class="m">F1NT</span></td></tr>
+      <tr><td data-l="Field">Batch category</td><td data-l="Value">Ad hoc <span class="m">F1AD</span></td></tr>
+      <tr><td data-l="Field">Application service</td><td class="m" data-l="Value">F1-PDB</td></tr>
+      <tr><td data-l="Field">Program type / program name</td><td data-l="Value">Java · <span class="m">com.splwg.base.domain.batch.pluginDriven.PluginDrivenGenericProcess</span></td></tr>
+      <tr><td data-l="Field">Thread count / commit</td><td data-l="Value">0 and 0 on the control (defaults); set threads when submitting, as for other bill batches</td></tr>
+      <tr><td data-l="Field">Accumulate all instances</td><td data-l="Value">Yes</td></tr>
+      <tr><td data-l="Field">Tracing</td><td data-l="Value">All off</td></tr>
     </tbody>
   </table></div>
-  <h3>Select SQL (algorithm CMLPCDTSEL, parameter 1)</h3>
+  <h4>Parameters tab</h4>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Seq</th><th>Parameter name</th><th>Required</th><th>Use</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Seq">10</td><td class="m" data-l="Parameter name">targetLpcDates</td><td data-l="Required">Yes</td><td data-l="Use">LPC dates to change (section 02)</td></tr>
+      <tr><td data-l="Seq">20</td><td class="m" data-l="Parameter name">newLpcDate</td><td data-l="Required">Yes</td><td data-l="Use">LPC date to set</td></tr>
+      <tr><td data-l="Seq">30</td><td class="m" data-l="Parameter name">commitMode</td><td data-l="Required">No</td><td data-l="Use"><span class="m">REPORT</span> (blank) or <span class="m">UPDATE</span></td></tr>
+      <tr><td data-l="Seq">40</td><td class="m" data-l="Parameter name">billCycle</td><td data-l="Required">No</td><td data-l="Use">Bill cycles to include</td></tr>
+      <tr><td data-l="Seq">50</td><td class="m" data-l="Parameter name">billId</td><td data-l="Required">No</td><td data-l="Use">One bill only</td></tr>
+      <tr><td data-l="Seq">910</td><td class="m" data-l="Parameter name">DIST-THD-POOL</td><td data-l="Required">No</td><td data-l="Use">Standard: thread pool</td></tr>
+      <tr><td data-l="Seq">920</td><td class="m" data-l="Parameter name">maxErrors</td><td data-l="Required">No</td><td data-l="Use">Standard: stop after this many errors</td></tr>
+      <tr><td data-l="Seq">930</td><td class="m" data-l="Parameter name">overrideLowIdValue</td><td data-l="Required">No</td><td data-l="Use">Standard</td></tr>
+      <tr><td data-l="Seq">940</td><td class="m" data-l="Parameter name">overrideHighIdValue</td><td data-l="Required">No</td><td data-l="Use">Standard</td></tr>
+      <tr><td data-l="Seq">950</td><td class="m" data-l="Parameter name">idRangeOverrideClass</td><td data-l="Required">No</td><td data-l="Use">Standard</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">The names are case sensitive: <span class="m">CMLPCDTPRC</span> reads them from <span class="m">parm/hard/batchParms</span> by exactly these names.</p>
+  <h4>Algorithms tab</h4>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>System event</th><th>Seq</th><th>Algorithm</th></tr></thead>
+    <tbody>
+      <tr><td data-l="System event">Select Records <span class="m">F1BR</span></td><td data-l="Seq">10</td><td class="m" data-l="Algorithm">CMLPCDTSEL</td></tr>
+      <tr><td data-l="System event">Process Record <span class="m">F1BP</span></td><td data-l="Seq">10</td><td class="m" data-l="Algorithm">CMLPCDTPRC</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>2 · Algorithm types and algorithms</h3>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Code</th><th>Algorithm entity</th><th>Program type / name</th><th>Parameters</th><th>Algorithm (effective 1950-01-01)</th></tr></thead>
+    <tbody>
+      <tr><td class="m" data-l="Code">CMLPCDTSEL</td><td data-l="Algorithm entity">Batch Control - Select Records <span class="m">F1BR</span></td><td data-l="Program type / name">Plug-In Script · <span class="m">CMLPCDTSEL</span></td><td data-l="Parameters">1 · SQL · required</td><td data-l="Algorithm">Algorithm <span class="m">CMLPCDTSEL</span>, type <span class="m">CMLPCDTSEL</span>, parameter 1 = the select SQL below, on one line</td></tr>
+      <tr><td class="m" data-l="Code">CMLPCDTPRC</td><td data-l="Algorithm entity">Batch Control - Process Record <span class="m">F1BP</span></td><td data-l="Program type / name">Plug-In Script · <span class="m">CMLPCDTPRC</span></td><td data-l="Parameters">None</td><td data-l="Algorithm">Algorithm <span class="m">CMLPCDTPRC</span>, type <span class="m">CMLPCDTPRC</span>, no values</td></tr>
+    </tbody>
+  </table></div>
+  <h4>Select SQL (algorithm CMLPCDTSEL, parameter 1)</h4>
   <pre>SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARGE_SW = 'Y' AND B.LATE_PAY_CHARGE_DT IS NOT NULL ORDER BY B.BILL_ID</pre>
   <p class="note">The select takes only the pending-LPC bills. The run parameters are applied per bill by <span class="m">CMLPCDTPRC</span>, because the select SQL can only use the framework's own bind values.</p>
+
+  <h3>3 · Plug-in scripts</h3>
+  <p>Both are script type Plug-In Script, script engine version <span class="m">F130</span>, with the plug-in's own data area <span class="m">parm</span>. Source in section 09.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Script</th><th>Algorithm entity</th><th>Step</th><th>Type</th><th>Content</th></tr></thead>
+    <tbody>
+      <tr><td class="m" data-l="Script">CMLPCDTSEL</td><td data-l="Algorithm entity">Select Records</td><td data-l="Step">10</td><td data-l="Type">Edit Data</td><td data-l="Content"><span class="m">move 'JOBS' to "parm/hard/batchStrategy";</span><br><span class="m">move 'BILL_ID' to "parm/hard/keyField";</span></td></tr>
+      <tr><td class="m" data-l="Script">CMLPCDTPRC</td><td data-l="Algorithm entity">Process Record</td><td data-l="Step">10</td><td data-l="Type">Edit Data</td><td data-l="Content">If a bill was selected, <span class="m">invokeGroovy 'processBill';</span></td></tr>
+      <tr><td class="m" data-l="Script">CMLPCDTPRC</td><td data-l="Algorithm entity">Process Record</td><td data-l="Step">200–250</td><td data-l="Type">Groovy Members</td><td data-l="Content">One step per method: <span class="m">processBill</span>, <span class="m">parmError</span>, <span class="m">splitList</span>, <span class="m">inList</span>, <span class="m">parseIsoDate</span>, <span class="m">trimOrEmpty</span></td></tr>
+      <tr><td class="m" data-l="Script">CMLPCDTPRC</td><td data-l="Algorithm entity">Process Record</td><td data-l="Step">980</td><td data-l="Type">Groovy Imports</td><td data-l="Content">The six imports at the top of the source, without the base class</td></tr>
+      <tr><td class="m" data-l="Script">CMLPCDTPRC</td><td data-l="Algorithm entity">Process Record</td><td data-l="Step">990</td><td data-l="Type">Edit Data</td><td data-l="Content"><span class="m">terminate;</span></td></tr>
+    </tbody>
+  </table></div>
 </div></section>
 
 <section class="s"><div class="no">08</div><div>
