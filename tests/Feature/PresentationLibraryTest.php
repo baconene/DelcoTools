@@ -56,6 +56,21 @@ class PresentationLibraryTest extends TestCase
         }
     }
 
+    public function test_lpc_date_update_run_book_is_listed_with_its_ticket(): void
+    {
+        $presentation = collect(app(PresentationLibrary::class)->all())->firstWhere('file', 'adw-293-lpc-date-update.html');
+
+        $this->assertNotNull($presentation);
+        $this->assertSame('ADW-293: LPC date bulk update (CMLPCDT)', $presentation['title']);
+        $this->assertSame('ADW-293', $presentation['ticket']);
+
+        $html = file_get_contents(public_path('presentations/adw-293-lpc-date-update.html'));
+        foreach (['targetLpcDates', 'newLpcDate', 'commitMode', 'WOULD-UPDATE', 'CMLPCDTPRC', 'CMLPCDTSEL'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertStringNotContainsString('{{', $html, 'Every template placeholder is filled.');
+    }
+
     public function test_presentation_folder_name_does_not_shadow_a_route(): void
     {
         $paths = collect(app('router')->getRoutes())->map(fn ($route) => $route->uri());

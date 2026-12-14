@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Batch CMLPCDT moves pending late payment charge dates in bulk, so the Friday LATEPYMT run charges bills whose LPC date a holiday pushed past it. Report mode lists the accounts and bills first.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>LPC Date Bulk Update</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a batch run book for DELCO billing and IT staff
+   IDEA the CCS batch scheduler's week: one column per day, the LPC date as the yellow marker that the batch moves
+   PICTURE a two-row week strip (today / after CMLPCDT) from the due date to the second Friday run
+   COLOUR white / black as on the ADW-293 holiday page, safety yellow only on LPC dates, one red for "lost", green for "charged"
+   TYPE Hanken Grotesk 500 display + Hanken Grotesk text, JetBrains Mono for parameters, SQL and log lines
+   LAYOUT finding title and lede, the week strip full width, then numbered sections in one reading column with wide tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--line:light-dark(#d8d8d4,#3a3a37);--plane:light-dark(#efefeb,#252523);--hol:light-dark(#d8d8d4,#3b3b38);--yel:#ffe600;--red:light-dark(#c8321e,#ff6a52);--ok:light-dark(#1d6b3a,#6fd39a);--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+.kick{font-size:14px;color:var(--mute);margin:0 0 10px}
+.kick b{color:var(--ink)}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.status{display:inline-block;margin-top:14px;border:1px solid var(--ink);padding:3px 8px;font-size:14px;font-weight:700}
+code,.m{font-family:var(--mono);font-size:.88em}
+/* week strip */
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.week{display:grid;grid-template-columns:150px repeat(12,minmax(64px,1fr));min-width:920px;margin-top:30px;border-top:2px solid var(--ink);border-bottom:1px solid var(--line)}
+.week .c{border-left:1px solid var(--line);padding:8px 6px;font-size:13px;min-height:62px}
+.week .lab{border-left:0;padding-left:0;font-weight:700;display:flex;flex-direction:column;justify-content:center}
+.week .lab small{font-weight:400;color:var(--mute);font-size:13px}
+.week .hd{border-bottom:1px solid var(--line)}
+.week .wk{background:var(--plane)}
+.week .hol{background:repeating-linear-gradient(135deg,var(--hol) 0 6px,transparent 6px 12px)}
+.dt{display:block;font-weight:700;font-size:15px}
+.dw{color:var(--mute)}
+.chip{display:inline-block;padding:3px 6px;font-size:13px;font-weight:700;line-height:1.2;white-space:nowrap}
+.chip.y{background:var(--yel);color:#111}
+.chip.x{background:var(--red);color:#fff}
+.chip.ok{border:1px solid var(--ok);color:var(--ok)}
+.chip.o{border:1px solid var(--ink)}
+.chip.ghost{border:1px dashed var(--mute);color:var(--mute);font-weight:400}
+.week .chip{white-space:normal;max-width:100%;margin-bottom:3px}
+table td.m:first-child{overflow-wrap:normal;white-space:nowrap}
+.say{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;margin-top:18px}
+.say p{margin:0;max-width:60ch}
+.say b.k{display:block;font-size:13px;color:var(--mute);font-weight:700;margin-bottom:2px}
+.note{font-size:14px;color:var(--mute);margin-top:12px}
+/* sections */
+section.s{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 24px;border-top:1px solid var(--line);padding-top:28px;margin-top:8px}
+.no{font-family:var(--mono);font-size:14px;color:var(--mute);padding-top:6px}
+h2{font-weight:500;font-size:28px;letter-spacing:-.01em;line-height:1.15;margin:0 0 12px}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:6px}
+.three h3{margin-top:0}
+.three p{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.m,td .m{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+pre{margin:0 0 14px;background:var(--plane);border:1px solid var(--line);padding:12px 14px;font:13px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+pre.log b{background:var(--yel);color:#111;font-weight:600}
+ol.run{margin:0;padding-left:1.4em;max-width:72ch}
+ol.run li{margin-bottom:8px}
+details{margin:0 0 10px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+pre.code{max-height:620px}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media(max-width:860px){.three,.say{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:600px){section.s{grid-template-columns:minmax(0,1fr)}.no{padding:0 0 4px}h2{font-size:24px}
+  .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
+  .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+  <p class="kick"><b>DELCO</b> · ADW-293 · batch <span class="m">CMLPCDT</span> · run book</p>
+  <h1>Move pending LPC dates in bulk, so the Friday run charges them</h1>
+  <p class="lede">LATEPYMT runs on Fridays. When a holiday pushes a zone's LPC date past Friday, the zone's next bill can be completed before the next run, and completing it cancels the LPC. DELCO is keeping the schedule. Instead, <span class="m">CMLPCDT</span> moves those LPC dates to a date the Friday run picks up. Run it in Report mode first: it lists every account and bill it would change.</p>
+  <span class="status">Draft for review · not yet deployed or run</span>
+
+  <div class="scroll" role="region" aria-label="Example week: Z4 bills due 2026-12-29" tabindex="0">
+    <div class="week">
+      <div class="c lab hd">Example<small>Z4, due 2026-12-29</small></div>
+      <div class="c hd"><span class="dt">28</span><span class="dw">Mon</span></div>
+      <div class="c hd"><span class="dt">29</span><span class="dw">Tue</span></div>
+      <div class="c hd"><span class="dt">30</span><span class="dw">Wed</span></div>
+      <div class="c hd"><span class="dt">31</span><span class="dw">Thu</span></div>
+      <div class="c hd hol"><span class="dt">1 Jan</span><span class="dw">Fri · holiday</span></div>
+      <div class="c hd wk"><span class="dt">2</span><span class="dw">Sat</span></div>
+      <div class="c hd wk"><span class="dt">3</span><span class="dw">Sun</span></div>
+      <div class="c hd"><span class="dt">4</span><span class="dw">Mon</span></div>
+      <div class="c hd"><span class="dt">5</span><span class="dw">Tue</span></div>
+      <div class="c hd"><span class="dt">6</span><span class="dw">Wed</span></div>
+      <div class="c hd"><span class="dt">7</span><span class="dw">Thu</span></div>
+      <div class="c hd"><span class="dt">8</span><span class="dw">Fri</span></div>
+
+      <div class="c lab">LATEPYMT<small>Fridays only</small></div>
+      <div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div>
+      <div class="c hol"><span class="chip o">run</span></div>
+      <div class="c wk"></div><div class="c wk"></div>
+      <div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div>
+      <div class="c"><span class="chip o">run</span></div>
+
+      <div class="c lab">Today<small>LPC date as billed</small></div>
+      <div class="c"></div>
+      <div class="c"><span class="chip ghost">due</span></div>
+      <div class="c"></div><div class="c"></div>
+      <div class="c hol"><span class="chip ghost">nothing due yet</span></div>
+      <div class="c wk"></div><div class="c wk"></div>
+      <div class="c"><span class="chip y">LPC date</span><br><span class="chip ghost">next bill window opens</span></div>
+      <div class="c"></div><div class="c"></div><div class="c"></div>
+      <div class="c"><span class="chip x">LPC lost if next bill done</span></div>
+
+      <div class="c lab">After CMLPCDT<small>new LPC date</small></div>
+      <div class="c"></div>
+      <div class="c"><span class="chip ghost">due</span></div>
+      <div class="c"></div><div class="c"></div>
+      <div class="c hol"><span class="chip y">LPC date</span><br><span class="chip ok">charged</span></div>
+      <div class="c wk"></div><div class="c wk"></div>
+      <div class="c"><span class="chip ghost">next bill window opens</span></div>
+      <div class="c"></div><div class="c"></div><div class="c"></div><div class="c"></div>
+    </div>
+  </div>
+  <div class="say">
+    <p><b class="k">Today</b>Due date + 3 days is New Year's Day, so the LPC date moves to Monday 4 January. The Friday 1 January run is too early, the next run is 8 January, and Z4's next bill can be completed from the 4th. Thanksgiving 2026 lost Z4's LPCs this way.</p>
+    <p><b class="k">After CMLPCDT</b>Run with <span class="m">targetLpcDates = 2027-01-04</span>, <span class="m">newLpcDate = 2027-01-01</span>, <span class="m">billCycle = Z4</span>. The 1 January run then charges the bills as usual, before the next bill exists.</p>
+  </div>
+  <p class="note">Example only. DELCO chooses the dates for each run. LATEPYMT has run on past holiday Fridays (for example 2025-12-26 and 2026-11-27); confirm the 1 January run is scheduled before relying on it.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+
+<section class="s"><div class="no">01</div><div>
+  <h2>What the batch changes, and what it leaves alone</h2>
+  <div class="three">
+    <div><h3>Select</h3><p>Every completed bill whose LPC is still pending: <span class="m">LATE_PAY_CHARGE_SW = 'Y'</span> with an LPC date. LATEPYMT sets the switch to <span class="m">'N'</span> once it processes a bill, so this is only the bills still waiting.</p></div>
+    <div><h3>Check</h3><p>Each bill is read again. It is in scope only if its LPC date is one of the target dates (and its cycle, when given). The new date must be after the bill's due date; if not, the bill is skipped and logged.</p></div>
+    <div><h3>Change</h3><p>Only <span class="m">LATE_PAY_CHARGE_DT</span>, set through the bill's own DTO. The switch stays <span class="m">'Y'</span>, no amount or financial transaction changes, and no LPC is created. LATEPYMT charges the bill on its next run on or after the new date.</p></div>
+  </div>
+  <p class="note">Running it again with the same parameters changes nothing: the updated bills are no longer on a target date.</p>
+</div></section>
+
+<section class="s"><div class="no">02</div><div>
+  <h2>Parameters</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Name</th><th>Required</th><th>Example</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="m" data-l="Name">targetLpcDates</td><td data-l="Required">Yes</td><td class="m" data-l="Example">2027-01-04<br>2026-12-28,2027-01-04</td><td data-l="Meaning">The LPC dates to change, <span class="m">YYYY-MM-DD</span>, separated by commas or spaces.</td></tr>
+      <tr><td class="m" data-l="Name">newLpcDate</td><td data-l="Required">Yes</td><td class="m" data-l="Example">2027-01-01</td><td data-l="Meaning">The LPC date to set. It must not be one of the target dates, and it should be on or before the business date of the LATEPYMT run that should charge the bills.</td></tr>
+      <tr><td class="m" data-l="Name">commitMode</td><td data-l="Required">No</td><td class="m" data-l="Example">REPORT</td><td data-l="Meaning"><span class="m">REPORT</span> (default) logs only. <span class="m">UPDATE</span> changes the bills. Any other value runs as REPORT and logs a WARNING, so a typo never updates.</td></tr>
+      <tr><td class="m" data-l="Name">billCycle</td><td data-l="Required">No</td><td class="m" data-l="Example">Z4</td><td data-l="Meaning">Only these bill cycles, separated by commas or spaces. Blank means every cycle.</td></tr>
+      <tr><td class="m" data-l="Name">billId</td><td data-l="Required">No</td><td class="m" data-l="Example">one bill id</td><td data-l="Meaning">Only this bill. Use it for a first UPDATE on a single bill.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">A missing or malformed required parameter puts each unit in error with <span class="m">ERROR-PARM</span> and changes nothing.</p>
+</div></section>
+
+<section class="s"><div class="no">03</div><div>
+  <h2>Report lists every account and bill before anything changes</h2>
+  <p>Each in-scope bill gets one line in the batch run's log, with the account, bill, cycle, due date and the old and new LPC date. Report mode writes <span class="m">WOULD-UPDATE</span>; Update mode writes <span class="m">UPDATED</span> with the same details, which is also the record for a rollback.</p>
+  <pre class="log">CMLPCDT REPORT <b>WOULD-UPDATE</b> acct 0000000001 bill 000000000011 cycle Z4 due 2026-12-29 lpc 2027-01-04 -> 2027-01-01
+CMLPCDT REPORT <b>WOULD-UPDATE</b> acct 0000000002 bill 000000000012 cycle Z4 due 2026-12-29 lpc 2027-01-04 -> 2027-01-01
+CMLPCDT UPDATE <b>UPDATED</b> acct 0000000001 bill 000000000011 cycle Z4 due 2026-12-29 lpc 2027-01-04 -> 2027-01-01</pre>
+  <p class="note">Sample lines; the ids are placeholders.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Marker</th><th>Mode</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td class="m" data-l="Marker">WOULD-UPDATE</td><td data-l="Mode">REPORT</td><td data-l="Meaning">In scope. UPDATE would change it. These lines are the Report list.</td></tr>
+      <tr><td class="m" data-l="Marker">UPDATED</td><td data-l="Mode">UPDATE</td><td data-l="Meaning">The LPC date was changed. The old date is in the line.</td></tr>
+      <tr><td class="m" data-l="Marker">SKIP-NOT-AFTER-DUE</td><td data-l="Mode">both</td><td data-l="Meaning">The new date is on or before this bill's due date. Not changed.</td></tr>
+      <tr><td class="m" data-l="Marker">WARNING</td><td data-l="Mode">both</td><td data-l="Meaning">Unrecognized <span class="m">commitMode</span>. Ran as REPORT.</td></tr>
+      <tr><td class="m" data-l="Marker">ERROR</td><td data-l="Mode">UPDATE</td><td data-l="Meaning">The update failed. That unit is in error and rolled back.</td></tr>
+      <tr><td class="m" data-l="Marker">ERROR-PARM</td><td data-l="Mode">both</td><td data-l="Meaning">A parameter is missing or malformed. Nothing changed.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Bills outside the target dates, cycles or bill id are not logged. Query P2 below returns the same list as Report mode, for a spreadsheet.</p>
+</div></section>
+
+<section class="s"><div class="no">04</div><div>
+  <h2>How to run it</h2>
+  <ol class="run">
+    <li><b>Decide the dates.</b> DELCO picks <span class="m">newLpcDate</span>: on or before the business date of the LATEPYMT run that should charge the bills, and that run must come before the zone's next bill is completed.</li>
+    <li><b>Look first.</b> Run P1 (pending LPCs by date and cycle) and P2 (the bills that will be listed).</li>
+    <li><b>Report.</b> Run <span class="m">CMLPCDT</span> with <span class="m">commitMode = REPORT</span>. The number of <span class="m">WOULD-UPDATE</span> lines should equal P2's <span class="m">WOULD-UPDATE</span> rows. Review any <span class="m">SKIP-NOT-AFTER-DUE</span> lines.</li>
+    <li><b>One bill.</b> Optional: <span class="m">commitMode = UPDATE</span> with <span class="m">billId</span> set to one bill from the report. Check it with P3.</li>
+    <li><b>Update.</b> Same dates and cycles, <span class="m">commitMode = UPDATE</span>.</li>
+    <li><b>Check.</b> P3: no pending bill left on a target date, and the updated count on the new date.</li>
+    <li><b>After LATEPYMT.</b> P4: the moved bills are processed (switch <span class="m">'N'</span>). Count the LPCs with the ADW-293 LPC report.</li>
+  </ol>
+</div></section>
+
+<section class="s"><div class="no">05</div><div>
+  <h2>Verification queries (read only)</h2>
+  <p>Replace the dates and cycle with the run's values.</p>
+  <h3>P1 · pending LPCs by date and cycle</h3>
+  <pre>SELECT B.LATE_PAY_CHARGE_DT, TRIM(A.BILL_CYC_CD) AS BILL_CYC_CD, COUNT(*) AS BILLS
+FROM   CI_BILL B, CI_ACCT A
+WHERE  A.ACCT_ID = B.ACCT_ID
+AND    B.BILL_STAT_FLG = 'C'
+AND    B.LATE_PAY_CHARGE_SW = 'Y'
+AND    B.LATE_PAY_CHARGE_DT IS NOT NULL
+GROUP  BY B.LATE_PAY_CHARGE_DT, TRIM(A.BILL_CYC_CD)
+ORDER  BY 1, 2;</pre>
+  <h3>P2 · the bills Report will list</h3>
+  <pre>SELECT B.ACCT_ID, B.BILL_ID, TRIM(A.BILL_CYC_CD) AS BILL_CYC_CD, B.DUE_DT, B.LATE_PAY_CHARGE_DT,
+       CASE WHEN DATE '2027-01-01' &gt; B.DUE_DT THEN 'WOULD-UPDATE' ELSE 'SKIP-NOT-AFTER-DUE' END AS OUTCOME
+FROM   CI_BILL B, CI_ACCT A
+WHERE  A.ACCT_ID = B.ACCT_ID
+AND    B.BILL_STAT_FLG = 'C'
+AND    B.LATE_PAY_CHARGE_SW = 'Y'
+AND    B.LATE_PAY_CHARGE_DT IN (DATE '2027-01-04')
+AND    TRIM(A.BILL_CYC_CD) IN ('Z4')
+ORDER  BY B.ACCT_ID, B.BILL_ID;</pre>
+  <h3>P3 · after UPDATE: nothing left on the target date</h3>
+  <pre>SELECT B.LATE_PAY_CHARGE_DT, COUNT(*) AS BILLS
+FROM   CI_BILL B, CI_ACCT A
+WHERE  A.ACCT_ID = B.ACCT_ID
+AND    B.BILL_STAT_FLG = 'C'
+AND    B.LATE_PAY_CHARGE_SW = 'Y'
+AND    B.LATE_PAY_CHARGE_DT IN (DATE '2027-01-04', DATE '2027-01-01')
+AND    TRIM(A.BILL_CYC_CD) IN ('Z4')
+GROUP  BY B.LATE_PAY_CHARGE_DT;</pre>
+  <h3>P4 · after LATEPYMT: the moved bills were processed</h3>
+  <pre>SELECT B.LATE_PAY_CHARGE_SW, COUNT(*) AS BILLS
+FROM   CI_BILL B, CI_ACCT A
+WHERE  A.ACCT_ID = B.ACCT_ID
+AND    B.BILL_STAT_FLG = 'C'
+AND    B.LATE_PAY_CHARGE_DT = DATE '2027-01-01'
+AND    TRIM(A.BILL_CYC_CD) IN ('Z4')
+GROUP  BY B.LATE_PAY_CHARGE_SW;</pre>
+</div></section>
+
+<section class="s"><div class="no">06</div><div>
+  <h2>Configuration</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Object</th><th>Name</th><th>Setting</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Object">Batch control</td><td class="m" data-l="Name">CMLPCDT</td><td data-l="Setting">Plug-in driven. Select Records algorithm <span class="m">CMLPCDTSEL</span>, Process Record algorithm <span class="m">CMLPCDTPRC</span>. The five parameters above. Threads as for other bill batches.</td></tr>
+      <tr><td data-l="Object">Service script</td><td class="m" data-l="Name">CMLPCDTSEL</td><td data-l="Setting">Edit Data only: batch strategy <span class="m">JOBS</span>, key field <span class="m">BILL_ID</span>.</td></tr>
+      <tr><td data-l="Object">Algorithm type and algorithm</td><td class="m" data-l="Name">CMLPCDTSEL</td><td data-l="Setting">Batch Control - Select Records, plug-in script <span class="m">CMLPCDTSEL</span>. Parameter 1 "SQL Statement" (required) holds the select SQL below, on one line.</td></tr>
+      <tr><td data-l="Object">Service script</td><td class="m" data-l="Name">CMLPCDTPRC</td><td data-l="Setting">Groovy, Batch Process Record. Step 10 Edit Data calls <span class="m">processBill</span>.</td></tr>
+      <tr><td data-l="Object">Algorithm type and algorithm</td><td class="m" data-l="Name">CMLPCDTPRC</td><td data-l="Setting">Batch Control - Process Record, plug-in script <span class="m">CMLPCDTPRC</span>. No parameters.</td></tr>
+    </tbody>
+  </table></div>
+  <h3>Select SQL (algorithm CMLPCDTSEL, parameter 1)</h3>
+  <pre>SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARGE_SW = 'Y' AND B.LATE_PAY_CHARGE_DT IS NOT NULL ORDER BY B.BILL_ID</pre>
+  <p class="note">The select takes only the pending-LPC bills. The run parameters are applied per bill by <span class="m">CMLPCDTPRC</span>, because the select SQL can only use the framework's own bind values.</p>
+</div></section>
+
+<section class="s"><div class="no">07</div><div>
+  <h2>Rollback and limits</h2>
+  <h3>Rollback</h3>
+  <p>Before LATEPYMT charges the bills, run <span class="m">CMLPCDT</span> again with the dates swapped: <span class="m">targetLpcDates</span> = the new date, <span class="m">newLpcDate</span> = the old date, same <span class="m">billCycle</span>. Run Report first, because the swap also moves any bill that already had the new date as its own LPC date (check P1 before the original run). If several target dates were moved to one new date, restore each group from the <span class="m">UPDATED</span> lines with <span class="m">billId</span> runs. Once LATEPYMT has charged a bill, its LPC date no longer matters.</p>
+  <h3>Not yet proven</h3>
+  <ul>
+    <li>Not compiled in CCS and not run. The code compiles against the CCS libraries, and every method it calls has been checked, but the script editor compile, the cloud security check and a run in a DELCO non-production environment are still to do.</li>
+    <li>That LATEPYMT charges a bill whose LPC date was moved earlier rests on how it selects bills (switch <span class="m">'Y'</span> and LPC date on or before the business date). Prove it on one bill in non-production (step 4, then a LATEPYMT run) before a full UPDATE.</li>
+    <li>The LPC amount comes from DELCO's LPC algorithm, which this batch does not touch.</li>
+  </ul>
+</div></section>
+
+<section class="s"><div class="no">08</div><div>
+  <h2>Source</h2>
+  <details open><summary>CMLPCDTPRC · Process Record (Groovy)</summary><pre class="code">// Client: DELCO (Del-Co Water Company). Jira ADW-293, design tdd-v2 (2026-12-15).
+// DELCO decision (2026-12-15, via Bacon): the LATEPYMT schedule stays as it is; LPC dates that
+// fall after the Friday run are moved by hand with this bulk update batch.
+package cm
+
+import com.splwg.base.domain.batch.pluginDriven.BatchProcessRecordAlgorithmSpot_GroovyImpl
+
+//System generated imports
+import com.splwg.base.api.sql.PreparedStatementQuery
+import com.splwg.base.api.sql.SQLResultRow
+import com.splwg.base.api.datatypes.Date
+import com.splwg.ccb.domain.billing.bill.entity.Bill
+import com.splwg.ccb.domain.billing.bill.entity.Bill_DTO
+import com.splwg.ccb.domain.billing.bill.entity.Bill_Id
+//End of system generated imports
+
+
+/** Process Record plug-in script CMLPCDTPRC for batch CMLPCDT. One bill per call.
+ *
+ *  A bill is in scope when it is completed, its LPC is still pending (LATE_PAY_CHARGE_SW 'Y')
+ *  and its LATE_PAY_CHARGE_DT equals one of targetLpcDates (optionally only for billCycle, or
+ *  only billId). In scope bills get LATE_PAY_CHARGE_DT = newLpcDate. Nothing else changes:
+ *  the switch stays 'Y', and no LPC is created here; the next LATEPYMT run whose business date
+ *  is on or after newLpcDate charges the bill as usual.
+ *
+ *  Batch parameters:
+ *    targetLpcDates (required) LPC dates to change, YYYY-MM-DD, separated by commas or spaces
+ *    newLpcDate     (required) LPC date to set, YYYY-MM-DD; must not be one of targetLpcDates
+ *    commitMode     (optional) REPORT (default) logs only; UPDATE changes the bills
+ *    billCycle      (optional) bill cycle(s) to include, separated by commas or spaces
+ *    billId         (optional) one bill only, for a test run
+ *
+ *  One log line per in-scope bill:
+ *    "CMLPCDT &lt;MODE&gt; &lt;MARKER&gt; acct &lt;acct&gt; bill &lt;bill&gt; cycle &lt;cyc&gt; due &lt;due&gt; lpc &lt;old&gt; -&gt; &lt;new&gt;"
+ *  MARKER: WOULD-UPDATE (REPORT), UPDATED (UPDATE), SKIP-NOT-AFTER-DUE (newLpcDate is not after
+ *  the bill's due date; never updated), ERROR (update failed, unit in error), ERROR-PARM (bad
+ *  parameter, unit in error, nothing updated). Bills outside the target dates, cycles or billId
+ *  are out of scope and not logged.
+ *
+ *  APIs (same set as CMLPCRSTPRC, tdd-v1 "Verified framework APIs"): Bill_Id(String),
+ *  getEntity(), Bill.getDTO()/setDTO(...), Bill_DTO.setLatePaymentChargeDate(Date),
+ *  Date.fromIso(String), Date.equals, PreparedStatementQuery.bindString/bindDate/firstRow/close,
+ *  SQLResultRow.getString/getDate. createPreparedStatement, evalString, isEmptyOrNull, isNull and
+ *  logger come from the runtime-generated _GroovyImpl superclass; proven only by compiling in
+ *  DELCO (UTP case U1). Re-verify all of them if DELCO's CCS release differs (tdd-v1 B1).
+ */
+
+class CMLPCDTPRC extends BatchProcessRecordAlgorithmSpot_GroovyImpl {
+
+/* 10: Edit Data step
+
+    if ("count(parm/hard/selectedFields/Field) &gt; 0")
+        invokeGroovy 'processBill';
+    end-if;
+*/
+
+// 20: Groovy members
+
+    public void processBill() {
+
+        // ---- run parameters (literal paths only: SecureAST rejects a variable path) ----
+        String targetsParm = evalString("string((parm/hard/batchParms/*[name='targetLpcDates']/value)[1])")
+        String newDateParm = evalString("string((parm/hard/batchParms/*[name='newLpcDate']/value)[1])")
+        String modeParm    = evalString("string((parm/hard/batchParms/*[name='commitMode']/value)[1])")
+        String cycleParm   = evalString("string((parm/hard/batchParms/*[name='billCycle']/value)[1])")
+        String testBill    = evalString("string((parm/hard/batchParms/*[name='billId']/value)[1])")
+
+        String mode = isEmptyOrNull(modeParm) ? "REPORT" : modeParm.trim().toUpperCase()
+        boolean badMode = false
+        if (!mode.equals("REPORT") &amp;&amp; !mode.equals("UPDATE")) {
+            badMode = true
+            mode = "REPORT"
+        }
+        String prefix = "CMLPCDT " + mode
+
+        // ---- selected bill ----
+        String billId = evalString("parm/hard/selectedFields/Field[name='BILL_ID']/value")
+        if (isEmptyOrNull(billId)) {
+            return
+        }
+        billId = billId.trim()
+
+        // ---- validate parameters: a bad value puts the unit in error and updates nothing ----
+        List&lt;Date&gt; targets = new ArrayList&lt;Date&gt;()
+        if (isEmptyOrNull(targetsParm)) {
+            parmError(prefix, billId, "targetLpcDates is required")
+        }
+        for (String part : splitList(targetsParm)) {
+            Date d = parseIsoDate(part)
+            if (isNull(d)) {
+                parmError(prefix, billId, "targetLpcDates value is not YYYY-MM-DD: '" + part + "'")
+            }
+            targets.add(d)
+        }
+        if (targets.isEmpty()) {
+            parmError(prefix, billId, "targetLpcDates has no date")
+        }
+        Date newDate = parseIsoDate(newDateParm)
+        if (isNull(newDate)) {
+            parmError(prefix, billId, "newLpcDate missing or not YYYY-MM-DD: '" + newDateParm + "'")
+        }
+        if (inList(targets, newDate)) {
+            parmError(prefix, billId, "newLpcDate " + newDate.toString() + " is also a target date")
+        }
+        List&lt;String&gt; cycles = new ArrayList&lt;String&gt;()
+        for (String c : splitList(cycleParm)) {
+            cycles.add(c.toUpperCase())
+        }
+
+        // ---- single-bill test filter ----
+        if (!isEmptyOrNull(testBill) &amp;&amp; !testBill.trim().equals(billId)) {
+            return
+        }
+
+        // ---- read the bill again (the select ran earlier; the bill may have changed) ----
+        SQLResultRow row = null
+        PreparedStatementQuery q = createPreparedStatement("""
+                SELECT B.ACCT_ID, A.BILL_CYC_CD, B.DUE_DT, B.LATE_PAY_CHARGE_SW, B.LATE_PAY_CHARGE_DT,
+                       CASE WHEN :newDt &gt; B.DUE_DT THEN 'Y' ELSE 'N' END AS AFTER_DUE
+                FROM   CI_BILL B, CI_ACCT A
+                WHERE  B.BILL_ID = :billId
+                AND    A.ACCT_ID = B.ACCT_ID
+                AND    B.BILL_STAT_FLG = 'C'
+                """, "CMLPCDTPRC_bill")
+        try {
+            q.bindString("billId", billId, "BILL_ID")
+            q.bindDate("newDt", newDate)
+            row = q.firstRow()
+        } finally {
+            q.close()
+        }
+        if (isNull(row)) {
+            return
+        }
+
+        String acctId   = trimOrEmpty(row.getString("ACCT_ID"))
+        String cycle    = trimOrEmpty(row.getString("BILL_CYC_CD")).toUpperCase()
+        String sw       = trimOrEmpty(row.getString("LATE_PAY_CHARGE_SW"))
+        Date dueDate    = row.getDate("DUE_DT")
+        Date curLpcDate = row.getDate("LATE_PAY_CHARGE_DT")
+        String afterDue = trimOrEmpty(row.getString("AFTER_DUE"))
+
+        // ---- scope: pending LPC on a target date (and cycle, when given) ----
+        if (!sw.equals("Y") || isNull(curLpcDate) || !inList(targets, curLpcDate)) {
+            return
+        }
+        if (!cycles.isEmpty() &amp;&amp; !cycles.contains(cycle)) {
+            return
+        }
+
+        String billTxt = " acct " + acctId + " bill " + billId + " cycle " + cycle +
+                " due " + (isNull(dueDate) ? "null" : dueDate.toString()) +
+                " lpc " + curLpcDate.toString() + " -&gt; " + newDate.toString()
+        if (badMode) {
+            logger.info(prefix + " WARNING unrecognized commitMode '" + modeParm.trim() + "' - running as REPORT" + billTxt)
+        }
+
+        // ---- never put the LPC date on or before the due date ----
+        if (!afterDue.equals("Y")) {
+            logger.info(prefix + " SKIP-NOT-AFTER-DUE" + billTxt)
+            return
+        }
+
+        // ---- REPORT changes nothing ----
+        if (!mode.equals("UPDATE")) {
+            logger.info(prefix + " WOULD-UPDATE" + billTxt)
+            return
+        }
+
+        // ---- UPDATE through the Bill DTO: only LATE_PAY_CHARGE_DT changes ----
+        try {
+            Bill bill = new Bill_Id(billId).getEntity()
+            if (isNull(bill)) {
+                throw new RuntimeException("bill entity not found")
+            }
+            Bill_DTO dto = bill.getDTO()
+            dto.setLatePaymentChargeDate(newDate)
+            bill.setDTO(dto)
+        } catch (Exception e) {
+            logger.info(prefix + " ERROR" + billTxt + " " + e.getMessage())
+            // rethrow: the framework puts this unit in error and rolls back this unit only
+            throw e
+        }
+        logger.info(prefix + " UPDATED" + billTxt)
+    }
+
+// 30: helpers
+
+    /** Logs ERROR-PARM and throws so the unit ends in error; nothing is updated. */
+    private void parmError(String prefix, String billId, String reason) {
+        String msg = prefix + " ERROR-PARM bill " + billId + " " + reason
+        logger.info(msg)
+        throw new RuntimeException(msg)
+    }
+
+    /** Splits "a, b c" into [a, b, c]; blank gives an empty list. */
+    private List&lt;String&gt; splitList(String txt) {
+        List&lt;String&gt; out = new ArrayList&lt;String&gt;()
+        if (isEmptyOrNull(txt)) {
+            return out
+        }
+        for (String part : txt.trim().split("[,\\s]+")) {
+            if (!isEmptyOrNull(part)) {
+                out.add(part.trim())
+            }
+        }
+        return out
+    }
+
+    private boolean inList(List&lt;Date&gt; dates, Date d) {
+        for (Date x : dates) {
+            if (x.equals(d)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Date.fromIso(String); exception type on bad input not verified, so catch all. */
+    private Date parseIsoDate(String txt) {
+        if (isEmptyOrNull(txt)) {
+            return null
+        }
+        try {
+            return Date.fromIso(txt.trim())
+        } catch (Exception e) {
+            return null
+        }
+    }
+
+    private String trimOrEmpty(String txt) {
+        return isEmptyOrNull(txt) ? "" : txt.trim()
+    }
+
+}</pre></details>
+  <details><summary>CMLPCDTSEL · Select Records (Edit Data and algorithm SQL)</summary><pre class="code">/** Client: DELCO (Del-Co Water Company). Jira ADW-293, design tdd-v2 (2026-12-15).
+ *
+ *  Select Records plug-in script CMLPCDTSEL for batch CMLPCDT ("LPC date update").
+ *
+ *  Selects every bill whose late payment charge is still pending: completed bills with
+ *  LATE_PAY_CHARGE_SW = 'Y' and a LATE_PAY_CHARGE_DT. LATEPYMT sets the switch to 'N' once it
+ *  has processed a bill, so this set is only the bills still waiting for their LPC.
+ *  The run filters (targetLpcDates, billCycle, billId) are applied per bill by the process
+ *  script CMLPCDTPRC, because only :f1.batchCode, :f1.batchNumber and :f1.businessDate can be
+ *  bound in this SQL (same constraint and pattern as CMLPCRSTSEL, tdd-v1).
+ *
+ *  The SQL is NOT built by this script. For a plug-in script select algorithm the framework
+ *  reads the SQL from the ALGORITHM'S FIRST PARAMETER. The script only returns the batch
+ *  strategy and key field.
+ */
+
+/* ---------------------------------------------------------------------
+   10: Edit Data step  (the whole script - no Groovy members needed)
+
+    move 'JOBS'    to "parm/hard/batchStrategy";
+    move 'BILL_ID' to "parm/hard/keyField";
+
+   ---------------------------------------------------------------------
+   ALGORITHM TYPE CMLPCDTSEL
+     Algorithm Entity : Batch Control - Select Records
+     Program Type     : Plug-In Script
+     Program Name     : CMLPCDTSEL
+     Parameters       : Seq 1  "SQL Statement"   Required = Y
+
+   ALGORITHM CMLPCDTSEL
+     Algorithm Type   : CMLPCDTSEL
+     Seq 1 value (enter on ONE line in the algorithm parameter):
+
+SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARGE_SW = 'Y' AND B.LATE_PAY_CHARGE_DT IS NOT NULL ORDER BY B.BILL_ID
+
+   Same SQL, formatted:
+
+     SELECT B.BILL_ID
+     FROM   CI_BILL B
+     WHERE  B.BILL_STAT_FLG       = 'C'
+     AND    B.LATE_PAY_CHARGE_SW  = 'Y'
+     AND    B.LATE_PAY_CHARGE_DT IS NOT NULL
+     ORDER  BY B.BILL_ID
+
+   No date arithmetic and no custom binds, so nothing here depends on bind support
+   beyond the framework's own. Run pre-impact query P1 (README) to see how many bills
+   this selects before the first run.
+
+   Rules enforced by the framework on this SQL:
+     - must start with SELECT
+     - job-level ('JOBS') SQL must NOT contain BETWEEN :f1.lowId AND :f1.highId
+     - every :bind must have a value; only :f1.batchCode, :f1.batchNumber,
+       :f1.businessDate are supplied automatically
+   --------------------------------------------------------------------- */</pre></details>
+</div></section>
+
+<footer>DELCO (Del-Co Water Company) · ADW-293 · design revision tdd-v2, 2026-12-15 · draft for review, design approval pending.</footer>
+</div></section>
+
+</body>
+</html>

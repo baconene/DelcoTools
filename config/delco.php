@@ -38,5 +38,10 @@ return [
             'ticket' => 'ADW-293',
             'summary' => 'Animated timeline of how the Friday-only LATEFEE schedule and daily billing combined over Thanksgiving 2026 to cancel 9,556 Z4 late payment charges, with a normal week and the proposed fix.',
         ],
+        'adw-293-lpc-date-update.html' => [
+            'title' => 'ADW-293: LPC date bulk update (CMLPCDT)',
+            'ticket' => 'ADW-293',
+            'summary' => 'Run book for batch CMLPCDT: moves pending late payment charge dates in bulk so the Friday LATEPYMT run charges bills a holiday pushed past it. Parameters, Report and Update log lines, run steps, verification queries, rollback and source.',
+        ],
     ],
 ];
