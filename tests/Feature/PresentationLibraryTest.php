@@ -65,7 +65,7 @@ class PresentationLibraryTest extends TestCase
         $this->assertSame('ADW-293', $presentation['ticket']);
 
         $html = file_get_contents(public_path('presentations/adw-293-lpc-date-update.html'));
-        foreach (['targetLpcDates', 'newLpcDate', 'commitMode', 'WOULD-UPDATE', 'CMLPCDTPRC', 'CMLPCDTSEL'] as $text) {
+        foreach (['targetLpcDates', 'newLpcDate', 'commitMode', 'WOULD-UPDATE', 'CMLPCDTPRC', 'CMLPCDTSEL', 'id="logFile"', 'Download CSV'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
         $this->assertStringNotContainsString('{{', $html, 'Every template placeholder is filled.');

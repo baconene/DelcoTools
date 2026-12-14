@@ -50,6 +50,27 @@ code,.m{font-family:var(--mono);font-size:.88em}
 .chip.ghost{border:1px dashed var(--mute);color:var(--mute);font-weight:400}
 .week .chip{white-space:normal;max-width:100%;margin-bottom:3px}
 table td.m:first-child{overflow-wrap:normal;white-space:nowrap}
+/* log parser */
+.drop{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;border:2px dashed var(--line);padding:18px;margin:6px 0 12px}
+.drop.over{border-color:var(--ink);background:var(--plane)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.btn,button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;border-radius:2px;display:inline-flex;align-items:center}
+.btn:hover,button:hover{background:var(--plane)}
+.drop input:focus-visible+.btn,button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+button.primary{background:var(--ink);color:var(--bg)}
+.hint{color:var(--mute);font-size:14px}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.paste textarea{width:100%;font:13px/1.45 var(--mono);background:var(--plane);color:var(--ink);border:1px solid var(--line);padding:10px;margin-bottom:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px;margin-bottom:12px}
+.opts input{width:18px;height:18px;vertical-align:-3px;margin-right:6px;accent-color:var(--ink)}
+.sum{font-size:17px;margin:6px 0 10px}
+.tally{display:flex;flex-wrap:wrap;gap:6px 22px;margin-bottom:14px}
+.tally div{font-size:14px;color:var(--mute)}
+.tally b{display:block;font-size:28px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.1}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+table.prev{font-size:13.5px}
+table.prev td{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+table.prev td:last-child{white-space:normal;min-width:16em;font-family:inherit;font-size:13.5px}
 .say{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;margin-top:18px}
 .say p{margin:0;max-width:60ch}
 .say b.k{display:block;font-size:13px;color:var(--mute);font-weight:700;margin-bottom:2px}
@@ -188,7 +209,41 @@ CMLPCDT UPDATE <b>UPDATED</b> acct 0000000001 bill 000000000011 cycle Z4 due 202
   <p class="note">Bills outside the target dates, cycles or bill id are not logged. Query P2 below returns the same list as Report mode, for a spreadsheet.</p>
 </div></section>
 
-<section class="s"><div class="no">04</div><div>
+<section class="s" id="parser"><div class="no">04</div><div>
+  <h2>Turn the batch log into a CSV</h2>
+  <p>Download the log of a <span class="m">CMLPCDT</span> run from Batch Run Tree, then open it here. Every <span class="m">CMLPCDT</span> line becomes one row with the mode, marker, account, bill, cycle, due date and old and new LPC date. Other lines in the log are ignored.</p>
+  <div class="drop" id="drop">
+    <input type="file" id="logFile" accept=".log,.txt,.csv,text/plain">
+    <label for="logFile" class="btn">Choose log file</label>
+    <span class="hint">or drop it here. The file is read in this browser only and is not uploaded anywhere.</span>
+  </div>
+  <details class="paste"><summary>Paste log text instead</summary>
+    <label for="logText" class="vh">Log text</label>
+    <textarea id="logText" rows="6" spellcheck="false" placeholder="Paste the lines of the batch log here"></textarea>
+    <button type="button" id="parsePaste">Read pasted text</button>
+  </details>
+  <div class="opts">
+    <label><input type="checkbox" id="optText" checked> Keep ids as text in Excel</label>
+    <label><input type="checkbox" id="optDup" checked> Drop repeated lines</label>
+  </div>
+  <div id="result" hidden>
+    <p class="sum" id="sum" aria-live="polite"></p>
+    <div class="tally" id="tally"></div>
+    <div class="acts">
+      <button type="button" id="dl" class="primary">Download CSV</button>
+      <button type="button" id="clear">Clear</button>
+    </div>
+    <div class="scroll"><table class="prev">
+      <thead><tr><th>Line</th><th>Mode</th><th>Marker</th><th>Account</th><th>Bill</th><th>Cycle</th><th>Due</th><th>LPC from</th><th>LPC to</th><th>Message</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p class="note" id="more"></p>
+  </div>
+  <p class="note" id="empty" hidden>No <span class="m">CMLPCDT</span> lines found. Check that this is the log of a <span class="m">CMLPCDT</span> run.</p>
+  <p class="note">CSV columns: <span class="m">line, mode, marker, account_id, bill_id, bill_cycle, due_date, lpc_date_from, lpc_date_to, message</span>. With "Keep ids as text" on, account and bill ids are written as <span class="m">="0000000001"</span> so Excel keeps the leading zeros and all digits; turn it off for other tools.</p>
+</div></section>
+
+<section class="s"><div class="no">05</div><div>
   <h2>How to run it</h2>
   <ol class="run">
     <li><b>Decide the dates.</b> DELCO picks <span class="m">newLpcDate</span>: on or before the business date of the LATEPYMT run that should charge the bills, and that run must come before the zone's next bill is completed.</li>
@@ -201,7 +256,7 @@ CMLPCDT UPDATE <b>UPDATED</b> acct 0000000001 bill 000000000011 cycle Z4 due 202
   </ol>
 </div></section>
 
-<section class="s"><div class="no">05</div><div>
+<section class="s"><div class="no">06</div><div>
   <h2>Verification queries (read only)</h2>
   <p>Replace the dates and cycle with the run's values.</p>
   <h3>P1 · pending LPCs by date and cycle</h3>
@@ -242,7 +297,7 @@ AND    TRIM(A.BILL_CYC_CD) IN ('Z4')
 GROUP  BY B.LATE_PAY_CHARGE_SW;</pre>
 </div></section>
 
-<section class="s"><div class="no">06</div><div>
+<section class="s"><div class="no">07</div><div>
   <h2>Configuration</h2>
   <div class="scroll"><table class="stack">
     <thead><tr><th>Object</th><th>Name</th><th>Setting</th></tr></thead>
@@ -259,7 +314,7 @@ GROUP  BY B.LATE_PAY_CHARGE_SW;</pre>
   <p class="note">The select takes only the pending-LPC bills. The run parameters are applied per bill by <span class="m">CMLPCDTPRC</span>, because the select SQL can only use the framework's own bind values.</p>
 </div></section>
 
-<section class="s"><div class="no">07</div><div>
+<section class="s"><div class="no">08</div><div>
   <h2>Rollback and limits</h2>
   <h3>Rollback</h3>
   <p>Before LATEPYMT charges the bills, run <span class="m">CMLPCDT</span> again with the dates swapped: <span class="m">targetLpcDates</span> = the new date, <span class="m">newLpcDate</span> = the old date, same <span class="m">billCycle</span>. Run Report first, because the swap also moves any bill that already had the new date as its own LPC date (check P1 before the original run). If several target dates were moved to one new date, restore each group from the <span class="m">UPDATED</span> lines with <span class="m">billId</span> runs. Once LATEPYMT has charged a bill, its LPC date no longer matters.</p>
@@ -271,7 +326,7 @@ GROUP  BY B.LATE_PAY_CHARGE_SW;</pre>
   </ul>
 </div></section>
 
-<section class="s"><div class="no">08</div><div>
+<section class="s"><div class="no">09</div><div>
   <h2>Source</h2>
   <details open><summary>CMLPCDTPRC · Process Record (Groovy)</summary><pre class="code">// Client: DELCO (Del-Co Water Company). Jira ADW-293, design tdd-v2 (2026-12-15).
 // DELCO decision (2026-12-15, via Bacon): the LATEPYMT schedule stays as it is; LPC dates that
@@ -567,5 +622,104 @@ SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARG
 <footer>DELCO (Del-Co Water Company) · ADW-293 · design revision tdd-v2, 2026-12-15 · draft for review, design approval pending.</footer>
 </div></section>
 
+<script>
+/* CMLPCDT batch log -> CSV, entirely in the browser. Log values are text, never markup. */
+(function () {
+  var COLS = ['line', 'mode', 'marker', 'account_id', 'bill_id', 'bill_cycle', 'due_date', 'lpc_date_from', 'lpc_date_to', 'message'];
+  var LINE = /CMLPCDT\s+(REPORT|UPDATE)\s+([A-Z][A-Z-]*)\b\s*(.*)$/;
+  var DETAIL = /acct\s+(\S*)\s+bill\s+(\S*)\s+cycle\s+(\S*)\s*due\s+(\S*)\s+lpc\s+(\S*)\s*->\s*(\S*)/;
+  var $ = function (id) { return document.getElementById(id); };
+  var rows = [], dropped = 0, sourceName = 'cmlpcdt-log';
+
+  function parse(text) {
+    var out = [], seen = {}, dups = 0, lines = text.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var m = LINE.exec(lines[i]);
+      if (!m) continue;
+      var rest = m[3], d = DETAIL.exec(rest), r = { line: i + 1, mode: m[1], marker: m[2] };
+      var msg = rest;
+      if (d) {
+        r.account_id = d[1]; r.bill_id = d[2]; r.bill_cycle = d[3]; r.due_date = d[4]; r.lpc_date_from = d[5]; r.lpc_date_to = d[6];
+        msg = rest.replace(d[0], ' ');
+      } else {
+        var b = /\bbill\s+(\S+)/.exec(rest);
+        if (b) { r.bill_id = b[1]; msg = rest.replace(b[0], ' '); }
+      }
+      r.message = msg.replace(/\s+/g, ' ').trim();
+      if ($('optDup').checked) {
+        var key = [r.mode, r.marker, r.account_id, r.bill_id, r.lpc_date_from, r.lpc_date_to, r.message].join('|');
+        if (seen[key]) { dups++; continue; }
+        seen[key] = 1;
+      }
+      out.push(r);
+    }
+    return { rows: out, dups: dups };
+  }
+
+  function cell(col, v) {
+    v = v == null ? '' : String(v);
+    if ($('optText').checked && (col === 'account_id' || col === 'bill_id') && v !== '') return '="' + v.replace(/"/g, '') + '"';
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+
+  function csv() {
+    var lines = [COLS.join(',')];
+    rows.forEach(function (r) { lines.push(COLS.map(function (c) { return cell(c, r[c]); }).join(',')); });
+    return '﻿' + lines.join('\r\n') + '\r\n';
+  }
+
+  function show() {
+    var has = rows.length > 0;
+    $('result').hidden = !has;
+    $('empty').hidden = has || !lastText;
+    if (!has) return;
+    var tally = {}, modes = {}, bills = {};
+    rows.forEach(function (r) { tally[r.marker] = (tally[r.marker] || 0) + 1; modes[r.mode] = 1; if (r.bill_id) bills[r.bill_id] = 1; });
+    $('sum').textContent = rows.length + ' line' + (rows.length === 1 ? '' : 's') + ' from ' + sourceName + ' (' + Object.keys(modes).join(' and ') + '), ' +
+      Object.keys(bills).length + ' distinct bills' + (dropped ? '; ' + dropped + ' repeated line' + (dropped === 1 ? '' : 's') + ' dropped' : '') + '.';
+    var t = $('tally'); t.textContent = '';
+    Object.keys(tally).sort().forEach(function (k) {
+      var div = document.createElement('div'), b = document.createElement('b');
+      b.textContent = tally[k].toLocaleString(); div.appendChild(b); div.appendChild(document.createTextNode(k)); t.appendChild(div);
+    });
+    var tb = $('rows'); tb.textContent = '';
+    rows.slice(0, 50).forEach(function (r) {
+      var tr = document.createElement('tr');
+      COLS.forEach(function (c) { var td = document.createElement('td'); td.textContent = r[c] == null ? '' : r[c]; tr.appendChild(td); });
+      tb.appendChild(tr);
+    });
+    $('more').textContent = rows.length > 50 ? 'Showing the first 50 of ' + rows.length.toLocaleString() + ' rows. The CSV has all of them.' : '';
+  }
+
+  var lastText = '';
+  function load(text, name) {
+    lastText = text; sourceName = name || 'pasted text';
+    var p = parse(text); rows = p.rows; dropped = p.dups; show();
+  }
+
+  function readFile(f) {
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () { load(String(fr.result), f.name); };
+    fr.onerror = function () { $('empty').hidden = false; $('empty').textContent = 'Could not read ' + f.name + '.'; };
+    fr.readAsText(f);
+  }
+
+  $('logFile').addEventListener('change', function (e) { readFile(e.target.files[0]); e.target.value = ''; });
+  $('parsePaste').addEventListener('click', function () { load($('logText').value, 'pasted text'); });
+  ['optDup', 'optText'].forEach(function (id) { $(id).addEventListener('change', function () { if (lastText) load(lastText, sourceName); }); });
+  $('clear').addEventListener('click', function () { rows = []; lastText = ''; $('logText').value = ''; show(); $('empty').hidden = true; });
+  $('dl').addEventListener('click', function () {
+    var blob = new Blob([csv()], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.download = sourceName.replace(/\.[^.]*$/, '').replace(/[^\w.-]+/g, '_') + '.csv';
+    a.href = url; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  });
+  var drop = $('drop');
+  ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) { readFile(e.dataTransfer && e.dataTransfer.files[0]); });
+})();
+</script>
 </body>
 </html>
