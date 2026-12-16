@@ -275,6 +275,7 @@ CMLPCDT UPDATE <b>UPDATED</b> acct 0000000001 bill 000000000011 cycle Z4 due 202
     <p class="filt" id="filt" aria-live="polite"><span id="filtTxt">Click a bar to filter the table and the CSV. Click it again to remove the filter.</span> <button type="button" id="filtClear" class="link" hidden>Clear filters</button></p>
     <div class="acts">
       <button type="button" id="dl" class="primary">Download CSV</button>
+      <button type="button" id="dlSum">Download summary CSV</button>
       <button type="button" id="clear">Clear</button>
     </div>
     <div class="scroll"><table class="prev">
@@ -284,6 +285,7 @@ CMLPCDT UPDATE <b>UPDATED</b> acct 0000000001 bill 000000000011 cycle Z4 due 202
     <p class="note" id="more"></p>
   </div>
   <p class="note" id="empty" hidden>No <span class="m">CMLPCDT</span> lines found. Check that this is the log of a <span class="m">CMLPCDT</span> run.</p>
+  <p class="note">Summary CSV columns: <span class="m">mode, marker, bill_cycle, lpc_date_from, lpc_date_to, lines, distinct_bills</span>, one row per combination, largest first. Both downloads follow the chart filters.</p>
   <p class="note">CSV columns: <span class="m">line, mode, marker, account_id, bill_id, bill_cycle, due_date, lpc_date_from, lpc_date_to, message</span>. With "Keep ids as text" on, account and bill ids are written as <span class="m">="0000000001"</span> so Excel keeps the leading zeros and all digits; turn it off for other tools.</p>
 </div></section>
 
@@ -797,10 +799,31 @@ SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARG
     return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }
 
-  function csv(list) {
-    var lines = [COLS.join(',')];
-    list.forEach(function (r) { lines.push(COLS.map(function (c) { return cell(c, r[c]); }).join(',')); });
+  function toCsv(cols, list) {
+    var lines = [cols.join(',')];
+    list.forEach(function (r) { lines.push(cols.map(function (c) { return cell(c, r[c]); }).join(',')); });
     return '﻿' + lines.join('\r\n') + '\r\n';
+  }
+
+  /* Summary: one row per mode + outcome + cycle + date move, with line and distinct-bill counts. */
+  var SUM_COLS = ['mode', 'marker', 'bill_cycle', 'lpc_date_from', 'lpc_date_to', 'lines', 'distinct_bills'];
+  function summary(list) {
+    var groups = {}, order = [];
+    list.forEach(function (r) {
+      var k = [r.mode, r.marker, r.bill_cycle, r.lpc_date_from, r.lpc_date_to].join('|');
+      if (!groups[k]) { groups[k] = { mode: r.mode, marker: r.marker, bill_cycle: r.bill_cycle, lpc_date_from: r.lpc_date_from, lpc_date_to: r.lpc_date_to, lines: 0, bills: {} }; order.push(k); }
+      groups[k].lines++;
+      if (r.bill_id) groups[k].bills[r.bill_id] = 1;
+    });
+    return order.map(function (k) { var g = groups[k]; g.distinct_bills = Object.keys(g.bills).length; return g; })
+      .sort(function (a, b) { return b.lines - a.lines; });
+  }
+
+  function download(text, suffix) {
+    var blob = new Blob([text], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.download = sourceName.replace(/\.[^.]*$/, '').replace(/[^\w.-]+/g, '_') + suffix + (Object.keys(filt).length ? '-filtered' : '') + '.csv';
+    a.href = url; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
   /* ---- charts: three dimensions, each bar a filter toggle (cross-filtered) ---- */
@@ -914,13 +937,8 @@ SELECT B.BILL_ID FROM CI_BILL B WHERE B.BILL_STAT_FLG = 'C' AND B.LATE_PAY_CHARG
   ['optDup', 'optText'].forEach(function (id) { $(id).addEventListener('change', function () { if (lastText) load(lastText, sourceName); }); });
   $('clear').addEventListener('click', function () { rows = []; filt = {}; lastText = ''; $('logText').value = ''; show(); $('empty').hidden = true; });
   $('filtClear').addEventListener('click', function () { filt = {}; render(); });
-  $('dl').addEventListener('click', function () {
-    var isF = Object.keys(filt).length > 0;
-    var blob = new Blob([csv(filtered())], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.download = sourceName.replace(/\.[^.]*$/, '').replace(/[^\w.-]+/g, '_') + (isF ? '-filtered' : '') + '.csv';
-    a.href = url; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-  });
+  $('dl').addEventListener('click', function () { download(toCsv(COLS, filtered()), ''); });
+  $('dlSum').addEventListener('click', function () { download(toCsv(SUM_COLS, summary(filtered())), '-summary'); });
   var drop = $('drop');
   ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
   ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
