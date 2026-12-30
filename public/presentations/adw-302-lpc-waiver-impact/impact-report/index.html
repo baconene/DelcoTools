@@ -195,6 +195,8 @@ pre .ad{background:light-dark(#fff6a8,#3d3a10)}
   </div>
   <p>The delinquency report runs as usual and reads the lower balances. LATEPYMT on Fri 2027-01-22 runs as usual for the bills of 2026-12-23; running the cancellation before then means it no longer sees the waived charge as unpaid.</p>
 
+  <h3>Billed LPCs and customers who already paid</h3>
+  <p>The bill of 2026-12-23 keeps showing the LPC; the cancellation credits the account at once and the credit prints on the next bill. Customers who already paid keep their payment as it is: the LPC part becomes a credit on the account and lowers the next bill, with a refund only on request. The <a href="../../adw-302-lpc-waiver-impact.html">impact check</a>, section 04, covers each case.</p>
   <h3>The query change in <span class="m">CmRmvLPCPrcT</span></h3>
   <p>A new batch parameter <span class="m">lpcCreDate</span> on <span class="m">CMRMLPCT</span> (2026-12-18 for this run) limits the cancellation to the LPCs created that day, and negative LPCs are left alone. The select algorithm and its parameters do not change. Existing code stays in the step inside the change markers.</p>
   <details open><summary>Step 2 (edit data)</summary>
@@ -287,6 +289,58 @@ JOIN CI_FT FT ON FT.SA_ID = SA.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID AND FT.FT_TY
 LEFT JOIN CI_BILL B ON B.BILL_ID = FT.BILL_ID
 WHERE ADJ.ADJ_STATUS_FLG = '50' AND ADJ.ADJ_TYPE_CD = 'LPC' AND ADJ.CRE_DT &gt;= DATE '2025-11-28'
 ORDER BY SA.ACCT_ID, ADJ.CRE_DT, ADJ.ADJ_ID</pre></details>
+  <details><summary>Accounts the changed batch would credit: one row per account, with its bill cycle, LPC count and amount, the bill carrying it, balance now and after, payments since 12-23</summary>
+<pre>-- DELCO / ADW-302: accounts the changed CMRMLPCT would credit (read-only)
+-- Same selection as the batch (complete bill in the cycle and window), with the changed
+-- process query: frozen LPC adjustments created on the LPC date, positive amount only.
+-- Change the three values in PRM for another run.
+WITH PRM AS (
+  SELECT 'Z3' BILL_CYC, DATE '2026-11-23' WIN_START, DATE '2026-12-18' LPC_CRE_DT FROM DUAL),
+SEL AS (
+  SELECT BILL.ACCT_ID, MIN(BILL.BILL_ID) SEL_BILL_ID, MIN(BILL.DUE_DT) SEL_DUE_DT
+  FROM CI_BILL BILL, PRM
+  WHERE BILL.BILL_CYC_CD = PRM.BILL_CYC
+    AND BILL.WIN_START_DT = PRM.WIN_START
+    AND BILL.BILL_STAT_FLG = 'C'
+  GROUP BY BILL.ACCT_ID),
+LPC AS (
+  SELECT SA.ACCT_ID,
+         COUNT(*) LPC_CNT,
+         SUM(ADJ.ADJ_AMT) LPC_AMT,
+         SUM(CASE WHEN TRIM(FT.BILL_ID) IS NULL THEN 1 ELSE 0 END) NOT_BILLED_CNT,
+         MAX(TRIM(FT.BILL_ID)) ON_BILL_ID
+  FROM SEL
+  JOIN CI_SA SA ON SA.ACCT_ID = SEL.ACCT_ID
+  JOIN CI_ADJ ADJ ON ADJ.SA_ID = SA.SA_ID
+  JOIN CI_FT FT ON FT.SA_ID = SA.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID AND FT.FT_TYPE_FLG = 'AD'
+  CROSS JOIN PRM
+  WHERE ADJ.ADJ_STATUS_FLG = '50'
+    AND ADJ.ADJ_TYPE_CD = 'LPC'
+    AND ADJ.CRE_DT = PRM.LPC_CRE_DT
+    AND ADJ.ADJ_AMT &gt; 0
+  GROUP BY SA.ACCT_ID)
+SELECT L.ACCT_ID,
+       TRIM(A.BILL_CYC_CD) ACCT_BILL_CYC,
+       S.SEL_BILL_ID,
+       S.SEL_DUE_DT,
+       L.LPC_CNT,
+       L.LPC_AMT,
+       L.NOT_BILLED_CNT,
+       L.ON_BILL_ID,
+       B.BILL_DT ON_BILL_DT,
+       B.DUE_DT ON_BILL_DUE_DT,
+       (SELECT NVL(SUM(F.CUR_AMT), 0) FROM CI_SA S2 JOIN CI_FT F ON F.SA_ID = S2.SA_ID
+         WHERE S2.ACCT_ID = L.ACCT_ID AND F.FREEZE_SW = 'Y') BALANCE_NOW,
+       (SELECT NVL(SUM(F.CUR_AMT), 0) FROM CI_SA S2 JOIN CI_FT F ON F.SA_ID = S2.SA_ID
+         WHERE S2.ACCT_ID = L.ACCT_ID AND F.FREEZE_SW = 'Y') - L.LPC_AMT BALANCE_AFTER,
+       (SELECT COUNT(*) FROM CI_PAY P JOIN CI_PAY_EVENT E ON E.PAY_EVENT_ID = P.PAY_EVENT_ID
+         WHERE P.ACCT_ID = L.ACCT_ID AND P.PAY_STATUS_FLG = '50'
+           AND E.PAY_DT &gt;= DATE '2026-12-23') PAYMENTS_SINCE_1223
+FROM LPC L
+JOIN SEL S ON S.ACCT_ID = L.ACCT_ID
+JOIN CI_ACCT A ON A.ACCT_ID = L.ACCT_ID
+LEFT JOIN CI_BILL B ON B.BILL_ID = L.ON_BILL_ID
+ORDER BY ACCT_BILL_CYC, L.ACCT_ID</pre></details>
   <details><summary>Forecast: balances and payments of the accounts the change credits</summary>
 <pre>WITH SEL AS (
   SELECT DISTINCT BILL.ACCT_ID FROM CI_BILL BILL
@@ -315,16 +369,7 @@ SELECT COUNT(*) ACCTS, SUM(LPC_AMT) LPC_AMT,
 FROM BAL</pre></details>
 </div></section>
 
-<section class="s"><div class="no">M</div><div>
-  <h2>Method</h2>
-  <ul>
-    <li>Read-only SELECTs against DELCO production, 2026-12-30 18:53 database time. The row list was exported once and every figure on this page is counted from it, except the balances and payments, which come from the forecast query.</li>
-    <li>"After the change" applies the changed process query to the same selection: <span class="m">CRE_DT = 2026-12-18</span> and a positive amount.</li>
-    <li>Balance is the sum of the account's frozen financial transactions today. Payments counted are frozen payments dated on or after 2026-12-23.</li>
-    <li>The row file stays on the computer it was exported to; this page holds only totals.</li>
-  </ul>
-  <footer>DELCO · ADW-302 · impact report, 2026-12-30</footer>
-</div></section>
+<footer>DELCO · ADW-302 · impact report · figures as of 2026-12-30 18:53 database time</footer>
 
 </div></section>
 <script>

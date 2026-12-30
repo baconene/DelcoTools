@@ -202,6 +202,26 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 </div></section>
 
 <section class="s"><div class="no">04</div><div>
+  <h2>Billed accounts with the LPC, and customers who already paid</h2>
+  <h3>The account whose bill already shows the LPC</h3>
+  <p>1,846 of the LPCs to waive are already on the bill of 2026-12-23, due 2027-01-19. A completed bill is not changed: that bill keeps showing the charge. Cancelling the LPC creates a credit for the same amount on the same service agreement at once, so the account balance and payoff amount drop by the LPC the moment the batch runs. The credit appears as its own line on the account's next bill (Z3 window 2027-01-25 to 01-27), which nets the charge back out.</p>
+  <ul>
+    <li><b>Pays the 12-23 bill in full, LPC included:</b> nothing is owed for the LPC; the credit stays on the account and lowers the next bill.</li>
+    <li><b>Pays the bill without the LPC:</b> once the cancellation has run, the account is fully paid. Run it before Fri 2027-01-22, so LATEPYMT does not treat the waived amount as unpaid.</li>
+    <li><b>Pays nothing:</b> the balance still drops by the LPC; the normal LPC for the 12-23 bill on 01-22 and the delinquency report work from the lower balance.</li>
+    <li><b>LPC not billed yet (15):</b> the charge and its credit are swept onto the same next bill and show as zero.</li>
+  </ul>
+  <h3>The customer who already paid</h3>
+  <p>655 of the 1,791 accounts have paid since 2026-12-23, and 320 are at zero or in credit. For these accounts:</p>
+  <ul>
+    <li>Cancel the LPC the same way as for everyone else. Do not cancel or reverse the payment: it stays as paid, and the cancellation turns the LPC part of it into a credit on the account.</li>
+    <li>The credit is applied to the next bill automatically. 2 accounts move from a balance due into credit; the 322 accounts in credit after the run hold ‑$3,936.81 between them, LPCs included.</li>
+    <li>Refund only when the customer asks for the money back, through the usual refund process for a credit balance. A customer who closes the account gets the credit back with the final bill.</li>
+    <li>For calls before the next bill: the January bill shows the charge, the credit is already on the account, and it prints on the next bill.</li>
+  </ul>
+</div></section>
+
+<section class="s"><div class="no">05</div><div>
   <h2>How CMRMLPCT selects and cancels</h2>
   <table class="kv">
     <tbody>
@@ -229,7 +249,7 @@ WHERE ADJ.SA_ID = SA.SA_ID
   <p>The fixed date 2025-11-28 is the only time limit. The method is named <span class="m">retrieveLPCAdjustmentNotBilled</span>, but the query does not test the bill.</p>
 </div></section>
 
-<section class="s"><div class="no">05</div><div>
+<section class="s"><div class="no">06</div><div>
   <h2>Queries</h2>
   <p>Read-only. Run them again just before any change, since the counts move with every payment, cancellation and bill.</p>
   <details><summary>Bills due 2026-12-15 by cycle, window and LPC state</summary>
@@ -274,16 +294,7 @@ WHERE B.BILL_CYC_CD = 'Z3' AND B.WIN_START_DT = DATE '2026-12-21'
 GROUP BY B.BILL_DT, B.DUE_DT, B.LATE_PAY_CHARGE_SW, B.LATE_PAY_CHARGE_DT</pre></details>
 </div></section>
 
-<section class="s"><div class="no">M</div><div>
-  <h2>Method</h2>
-  <ul>
-    <li>Read-only SELECTs against DELCO production; figures as of 2026-12-30 18:53 database time (cancellations made after that change them): <span class="m">CI_BILL</span>, <span class="m">CI_BILL_CYC_SCH</span>, <span class="m">CI_BATCH_RUN</span>, <span class="m">CI_BATCH_CTRL</span>, <span class="m">CI_BATCH_CTRL_ALG</span>, <span class="m">CI_ALG_PARM</span>, <span class="m">CI_ALG_TYPE</span>, <span class="m">CI_SCR_STEP</span>, <span class="m">CI_ADJ</span>, <span class="m">CI_FT</span>, <span class="m">CI_SA</span>, <span class="m">CI_ACCT</span>, <span class="m">CI_PAY</span>, <span class="m">CI_PAY_EVENT</span>.</li>
-    <li>"Z3 accounts" in 01 and 02 means the account's bill cycle; the CMRMLPCT figures in 03 use the batch's own selection (bills of window 2026-11-23), so the two differ by a few LPCs.</li>
-    <li>Payments counted are frozen payments dated on or after 2026-12-23 on accounts with a frozen 12-18 LPC.</li>
-    <li>Only counts and totals are shown; no account, person or bill is named.</li>
-  </ul>
-  <footer>DELCO · ADW-302 · production impact check, 2026-12-30</footer>
-</div></section>
+<footer>DELCO · ADW-302 · production impact check · figures as of 2026-12-30 18:53 database time</footer>
 
 </div></section>
 </body>
