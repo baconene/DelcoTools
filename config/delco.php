@@ -43,5 +43,10 @@ return [
             'ticket' => 'ADW-293',
             'summary' => 'Run book for batch CMLPCDT: moves pending late payment charge dates in bulk so the Friday LATEPYMT run charges bills a holiday pushed past it. Parameters, Report and Update log lines, run steps, verification queries, rollback and source.',
         ],
+        'adw-302-lpc-waiver-impact.html' => [
+            'title' => 'ADW-302: waive LPC on bills due 2026-12-15, impact',
+            'ticket' => 'ADW-302',
+            'summary' => 'Production check of waiving the late payment charges on Z3 bills due 2026-12-15: the 12-18 LATEPYMT run charged 1,864 of them and the 12-23 bill already carries them; CMRMLPCT as configured would cancel 18,768 LPCs back to December 2025; a cancellation limited to the 12-18 charges.',
+        ],
     ],
 ];

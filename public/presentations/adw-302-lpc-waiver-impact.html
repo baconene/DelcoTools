@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Production impact of waiving the late payment charges on Z3 bills due 2026-12-15: the 12-18 LATEPYMT run already charged them and the 12-23 bill already carries them; what each option would change in bills, LPCs and balances, and why CMRMLPCT as configured would cancel a year of earlier LPCs too.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Waive Z3 LPC Impact</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an impact check for DELCO billing staff and the support team
+   IDEA the billing calendar from the due date to the next bill: each batch event a station, the LPC as the yellow chip that has already moved onto the next bill
+   PICTURE a dated strip of stations from Tue 12-15 to Wed 2027-01-27, with today marked and the point where each option stops being possible
+   COLOUR white / black as on the ADW-293 pages, safety yellow for LPCs, red for what cancels more than intended, green for what still works
+   TYPE Hanken Grotesk 500 display + text, JetBrains Mono for batch codes, numbers in SQL
+   LAYOUT finding title and lede with four figures, the strip full width, then numbered sections in one reading column with wide tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--line:light-dark(#d8d8d4,#3a3a37);--plane:light-dark(#efefeb,#252523);--hol:light-dark(#d8d8d4,#3b3b38);--yel:#ffe600;--red:light-dark(#c8321e,#ff6a52);--ok:light-dark(#1d6b3a,#6fd39a);--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+.kick{font-size:14px;color:var(--mute);margin:0 0 10px}
+.kick b{color:var(--ink)}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.status{display:inline-block;margin-top:14px;border:1px solid var(--ink);padding:3px 8px;font-size:14px;font-weight:700}
+code,.m{font-family:var(--mono);font-size:.88em}
+/* sections */
+section.s{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 24px;border-top:1px solid var(--line);padding-top:28px;margin-top:8px}
+.no{font-family:var(--mono);font-size:14px;color:var(--mute);padding-top:6px}
+h2{font-weight:500;font-size:28px;letter-spacing:-.01em;line-height:1.15;margin:0 0 12px}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:6px}
+.three h3{margin-top:0}
+.three p{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.m,td .m{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+pre{margin:0 0 14px;background:var(--plane);border:1px solid var(--line);padding:12px 14px;font:13px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+pre.log b{background:var(--yel);color:#111;font-weight:600}
+ol.run{margin:0;padding-left:1.4em;max-width:72ch}
+ol.run li{margin-bottom:8px}
+details{margin:0 0 10px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+pre.code{max-height:620px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--mute)}
+table.kv td:first-child{width:15em;color:var(--mute)}
+/* configuration wiring */
+.wire{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 0;min-width:900px;margin:14px 0 6px}
+.wire .bc{grid-row:1/3;border:2px solid var(--ink);padding:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;margin-right:18px;position:relative}
+.wire .bc::after{content:"";position:absolute;right:-19px;top:25%;bottom:25%;width:18px;border:1px solid var(--ink);border-left:0}
+.wire small{font-size:13px;color:var(--mute)}
+.wire b{font-size:15px;font-weight:600}
+.wire .ln{display:grid;grid-template-columns:150px 22px repeat(3,minmax(0,1fr) 22px);align-items:center}
+.wire .ln>.ob:last-child{grid-column:span 2}
+.wire .ev{font-size:13px;font-weight:700;padding:0 8px 0 14px}
+.wire .ob{border:1px solid var(--line);background:var(--plane);padding:8px 10px;display:flex;flex-direction:column;gap:1px}
+.wire .ob.sc{border-color:var(--ink);background:var(--bg)}
+.wire .ar{height:1px;background:var(--ink);position:relative}
+.wire .ar::after{content:"";position:absolute;right:0;top:-4px;border:4.5px solid transparent;border-left:7px solid var(--ink);border-right:0}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media(max-width:860px){.three,.say{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:600px){section.s{grid-template-columns:minmax(0,1fr)}.no{padding:0 0 4px}h2{font-size:24px}
+  .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
+  table.kv td:first-child{width:100%}
+  .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px;margin-top:26px;border-top:2px solid var(--ink)}
+.figs div{padding-top:10px;font-size:14px;color:var(--mute)}
+.figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}
+.figs .x b{color:var(--red)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.line{display:grid;grid-template-columns:repeat(8,minmax(118px,1fr));min-width:980px;margin-top:30px;border-top:2px solid var(--ink)}
+.st{border-left:1px solid var(--line);padding:10px 10px 14px;font-size:13.5px;position:relative}
+.st:first-child{border-left:0;padding-left:0}
+.st .d{display:block;font-weight:700;font-size:15px}
+.st .w{color:var(--mute);display:block;margin-bottom:6px}
+.st.now{background:var(--plane)}
+.st.hol{background:repeating-linear-gradient(135deg,var(--hol) 0 6px,transparent 6px 12px)}
+.st p{margin:6px 0 0;font-size:13.5px}
+.chip{display:inline-block;padding:3px 6px;font-size:13px;font-weight:700;line-height:1.2}
+.chip.y{background:var(--yel);color:#111}
+.chip.x{background:var(--red);color:#fff}
+.chip.ok{border:1px solid var(--ok);color:var(--ok)}
+.chip.o{border:1px solid var(--ink)}
+.chip.ghost{border:1px dashed var(--mute);color:var(--mute);font-weight:400}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.verdict{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:6px}
+.verdict>div{border-top:4px solid var(--ink);padding-top:10px}
+.verdict .no-go{border-top-color:var(--red)}
+.verdict .go{border-top-color:var(--ok)}
+.verdict h3{margin-top:0}
+.verdict p{margin:0 0 10px}
+@media(max-width:860px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}.verdict{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <p class="kick"><b>DELCO</b> · ADW-302 · waive late payment charges on bills due 2026-12-15 · production impact check</p>
+  <h1>The LPCs are already charged and on the next bill; CMRMLPCT as configured would cancel ten times more</h1>
+  <p class="lede">LATEPYMT ran as usual on Friday 2026-12-18 and charged Z3. Z3's next bill, completed on 2026-12-23 and due 2027-01-19, already carries 1,850 of those charges. Pausing the batch is no longer possible. A CMRMLPCT run for Z3 window 2026-11-23 would cancel every frozen LPC since 2025-11-28 on the selected accounts, not just this week's.</p>
+  <div class="figs">
+    <div><b>22,414</b>Z3 bills due 2026-12-15 (window 2026-11-23)</div>
+    <div><b>1,864</b>LPCs from 12-18 still frozen on them, $5,128.37</div>
+    <div class="x"><b>18,768</b>LPCs CMRMLPCT would cancel, $59,120.55</div>
+    <div><b>Fri 01-22</b>next Z3 LPC run, for the bills due 2027-01-19</div>
+  </div>
+
+  <div class="scroll" role="region" aria-label="Z3 billing calendar from 2026-12-15 to 2027-01-27" tabindex="0">
+    <div class="line">
+      <div class="st"><span class="d">Tue 12-15</span><span class="w">due date</span><span class="chip ghost">Z3 bills due</span><p>22,414 bills, LPC date Fri 12-18.</p></div>
+      <div class="st"><span class="d">Fri 12-18</span><span class="w">09:30 LATEPYMT run 102</span><span class="chip y">LPC created</span><p>1,910 Z3 LPCs; every bill's LPC switch set to N. Last day a pause could have worked.</p></div>
+      <div class="st"><span class="d">Wed 12-23</span><span class="w">Z3 window 12-21 to 12-23</span><span class="chip y">LPC on next bill</span><p>1,850 LPCs swept onto the bill due 2027-01-19.</p></div>
+      <div class="st hol"><span class="d">Fri 12-25</span><span class="w">LATEPYMT run 103, holiday</span><span class="chip ghost">0 s, nothing charged</span></div>
+      <div class="st now"><span class="d">Thu 12-31</span><span class="w">this check</span><span class="chip o">today</span><p>52 of the 12-18 LPCs already cancelled one at a time.</p></div>
+      <div class="st"><span class="d">Tue 01-19</span><span class="w">due date</span><span class="chip ghost">12-23 bill due</span><p>Includes the 12-18 LPC.</p></div>
+      <div class="st"><span class="d">Fri 01-22</span><span class="w">LATEPYMT</span><span class="chip y">next Z3 LPC</span><p>22,414 bills pending, switch Y.</p></div>
+      <div class="st"><span class="d">Wed 01-27</span><span class="w">Z3 window 01-25 to 01-27</span><span class="chip ok">credit shows here</span><p>A cancellation made before the window is swept onto this bill.</p></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+
+<section class="s"><div class="no">01</div><div>
+  <h2>What happened to the bills due 2026-12-15</h2>
+  <p>The request: waive the late payment charges on bills due 2026-12-15 because of mail delays, while the delinquency report keeps running. Production shows the charge went through on the normal schedule.</p>
+  <table class="stack">
+    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Check">Bills due 2026-12-15</td><td data-l="Result">22,414 Z3 bills, window 2026-11-23, all complete: 22,358 with LPC date Fri 2026-12-18 and 56 with no LPC date. 9 bills with no bill cycle also have LPC date 12-18.</td></tr>
+      <tr><td data-l="Check">LPC switch on those bills</td><td data-l="Result"><span class="m">LATE_PAY_CHARGE_SW = N</span> on every one: LATEPYMT has processed them. No bill is still waiting for an LPC.</td></tr>
+      <tr><td data-l="Check">LATEPYMT runs</td><td data-l="Result">Run 102, business date Fri 2026-12-18, started 09:30, ended normally after 426 s. Run 103 on the 12-25 holiday ran 0 s. CMRMLPCT has not run since 2026-12-01.</td></tr>
+      <tr><td data-l="Check">LPCs created 2026-12-18, Z3 accounts</td><td data-l="Result">1,910: 1,860 frozen ($5,111.38) and 50 cancelled ($603.96). Other zones that day: 8.</td></tr>
+      <tr><td data-l="Check">Already cancelled by hand</td><td data-l="Result">52 of the 12-18 LPCs (50 of them Z3), between 12-18 and 12-29, with cancel reasons <span class="m">CTYR</span> (51) and <span class="m">MSCR</span> (1).</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<section class="s"><div class="no">02</div><div>
+  <h2>The latest bill already includes the LPC</h2>
+  <p>Z3's next bill window ran 2026-12-21 to 12-23. It swept the frozen 12-18 LPCs onto the new bill, so customers have been sent a bill that shows the charge.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>12-18 Z3 LPC</th><th>On bill</th><th class="n">LPCs</th><th class="n">Amount</th></tr></thead>
+    <tbody>
+      <tr><td>Frozen</td><td>Bill of 2026-12-23, due 2027-01-19, complete</td><td class="n">1,850</td><td class="n">$5,051.96</td></tr>
+      <tr><td>Frozen</td><td>not billed yet</td><td class="n">10</td><td class="n">$59.42</td></tr>
+      <tr><td>Cancelled</td><td>charge and cancellation both on the 12-23 bill</td><td class="n">27</td><td class="n">$416.41</td></tr>
+      <tr><td>Cancelled</td><td>charge on the 12-23 bill, cancellation not billed yet</td><td class="n">23</td><td class="n">$187.55</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>Next LPC on the same accounts:</b> all 22,414 bills of 2026-12-23 have LPC date Fri 2027-01-22 and switch Y. That run is independent of this waiver.</li>
+    <li><b>Payments since:</b> 654 of the accounts charged on 12-18 have paid since 2026-12-23. A cancellation leaves those customers with a credit, not a refund.</li>
+    <li><b>Where a credit would show:</b> a cancellation creates a credit transaction now, reduces the balance at once, and is printed on Z3's next bill (window 2027-01-25 to 01-27). Customers see the charge on the January bill and the credit on the February bill.</li>
+  </ul>
+</div></section>
+
+<section class="s"><div class="no">03</div><div>
+  <h2>Each option against the data today</h2>
+  <div class="verdict">
+    <div class="no-go">
+      <h3>Pause LATEFEE on 12-18 and mark the bills ineligible</h3>
+      <p><b>No longer possible.</b> The run it would have paused completed at 09:30 on 2026-12-18. The bills' LPC switch is already N, so marking them ineligible now changes nothing and cancels no charge. The idea stays useful for a future waiver decided before the LPC date.</p>
+    </div>
+    <div class="no-go">
+      <h3>Run CMRMLPCT for Z3, window 2026-11-23</h3>
+      <p><b>Possible, but as configured it cancels far more than intended.</b> It selects the 22,414 accounts with a complete bill in that window, then cancels every frozen LPC on each account created since 2025-11-28. It does not look at the creation date, the bill window or whether the LPC was billed.</p>
+    </div>
+  </div>
+  <h3>What a CMRMLPCT run would cancel today</h3>
+  <div class="scroll"><table>
+    <thead><tr><th>LPCs created</th><th class="n">LPCs</th><th class="n">Accounts</th><th class="n">Amount</th></tr></thead>
+    <tbody>
+      <tr><td>2026-12-18 (intended): 1,849 billed, 15 not billed</td><td class="n">1,864</td><td class="n">1,793</td><td class="n">$5,128.37</td></tr>
+      <tr><td>2025-12 to 2026-11, all billed (not intended)</td><td class="n">16,904</td><td class="n">5,255</td><td class="n">$53,992.18</td></tr>
+      <tr class="tot"><td>Total</td><td class="n">18,768</td><td class="n">5,505</td><td class="n">$59,120.55</td></tr>
+    </tbody>
+  </table></div>
+  <p>The unintended part runs every month back to December 2025, between 1,318 and 1,728 LPCs a month. It includes 16 negative LPC adjustments (‑$51.10), which are credits already given; cancelling them would charge those customers again.</p>
+  <h3>What would make the waiver safe</h3>
+  <div class="verdict">
+    <div class="go">
+      <h3>Cancel only the LPCs created on 2026-12-18</h3>
+      <p>Limit the cancellation to <span class="m">ADJ_TYPE_CD = 'LPC'</span>, status frozen, <span class="m">CRE_DT = 2026-12-18</span>, positive amount, on the accounts the window selects: 1,864 LPCs, $5,128.37. This needs a change to the process script <span class="m">CmRmvLPCPrcT</span>, for example an LPC creation date parameter bound into its query, and design approval before it runs in production.</p>
+    </div>
+    <div>
+      <h3>Timing and effects</h3>
+      <p>Run before Fri 2027-01-22 so the next LPC run works from balances without the waived charge, and before the Z3 window of 01-25 so the credit is printed on that bill. The delinquency report keeps running unchanged; after the cancellation it sees balances lower by the waived amount. The 52 LPCs already cancelled are skipped because they are no longer frozen.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="s"><div class="no">04</div><div>
+  <h2>How CMRMLPCT selects and cancels</h2>
+  <table class="kv">
+    <tbody>
+      <tr><td>Batch</td><td><span class="m">CMRMLPCT</span>, plug-in driven</td></tr>
+      <tr><td>Select records</td><td>Algorithm <span class="m">CMRMVLPCSELT</span>, script <span class="m">CmRmvLPCSelT</span>; parameters <span class="m">billCycleCode</span>, <span class="m">winStartDate</span></td></tr>
+      <tr><td>Process records</td><td>Algorithm <span class="m">CMRMVLPCPRCT</span>, script <span class="m">CmRmvLPCPrcT</span>; parameter <span class="m">lateFeeCanReason</span>; cancels each adjustment with business service <span class="m">C1AdjustmentUpdate</span></td></tr>
+    </tbody>
+  </table>
+  <details><summary>Select SQL (algorithm parameter, effective 2020-01-01)</summary>
+<pre>SELECT DISTINCT(BILL.ACCT_ID) FROM CI_BILL BILL
+WHERE BILL.BILL_CYC_CD = :billCycleCode
+AND BILL.WIN_START_DT = :winStartDate
+AND BILL.BILL_STAT_FLG = 'C'
+AND BILL.ACCT_ID BETWEEN :f1.lowId and :f1.highId
+ORDER BY BILL.ACCT_ID ASC</pre></details>
+  <details><summary>Adjustments cancelled for each selected account</summary>
+<pre>SELECT ADJ.ADJ_ID FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT
+WHERE ADJ.SA_ID = SA.SA_ID
+  AND SA.ACCT_ID = :acctId
+  AND FT.SA_ID = SA.SA_ID
+  AND FT.SIBLING_ID = ADJ.ADJ_ID
+  AND ADJ.ADJ_STATUS_FLG = '50'
+  AND ADJ.ADJ_TYPE_CD = 'LPC'
+  AND ADJ.CRE_DT >= TO_DATE('11/28/2025', 'MM/DD/YYYY')</pre></details>
+  <p>The fixed date 2025-11-28 is the only time limit. The method is named <span class="m">retrieveLPCAdjustmentNotBilled</span>, but the query does not test the bill.</p>
+</div></section>
+
+<section class="s"><div class="no">05</div><div>
+  <h2>Queries</h2>
+  <p>Read-only. Run them again just before any change, since the counts move with every payment, cancellation and bill.</p>
+  <details><summary>Bills due 2026-12-15 by cycle, window and LPC state</summary>
+<pre>SELECT B.BILL_CYC_CD, B.WIN_START_DT, B.BILL_STAT_FLG, B.LATE_PAY_CHARGE_SW, B.LATE_PAY_CHARGE_DT, COUNT(*) N
+FROM CI_BILL B
+WHERE B.DUE_DT = DATE '2026-12-15'
+GROUP BY B.BILL_CYC_CD, B.WIN_START_DT, B.BILL_STAT_FLG, B.LATE_PAY_CHARGE_SW, B.LATE_PAY_CHARGE_DT
+ORDER BY 1, 2, 3, 4, 5</pre></details>
+  <details><summary>LATEPYMT and CMRMLPCT runs since 2026-12-01</summary>
+<pre>SELECT R.BATCH_CD, R.BATCH_NBR, R.BATCH_RERUN_NBR, R.BATCH_BUS_DT, R.RUN_STATUS, R.START_DTTM,
+       ROUND((R.END_DTTM - R.START_DTTM) * 86400) SECS
+FROM CI_BATCH_RUN R
+WHERE R.BATCH_CD IN ('LATEPYMT', 'CMRMLPCT') AND R.START_DTTM >= DATE '2026-12-01'
+ORDER BY R.START_DTTM</pre></details>
+  <details><summary>12-18 Z3 LPCs and the bill that carries them</summary>
+<pre>SELECT J.ADJ_STATUS_FLG, F.FT_TYPE_FLG, B.BILL_DT, B.DUE_DT, B.BILL_STAT_FLG, COUNT(*) N, SUM(F.CUR_AMT) AMT
+FROM CI_ADJ J
+JOIN CI_SA S ON S.SA_ID = J.SA_ID
+JOIN CI_ACCT A ON A.ACCT_ID = S.ACCT_ID
+JOIN CI_FT F ON F.SIBLING_ID = J.ADJ_ID AND F.FT_TYPE_FLG IN ('AD', 'AX')
+LEFT JOIN CI_BILL B ON B.BILL_ID = F.BILL_ID
+WHERE J.ADJ_TYPE_CD = 'LPC' AND J.CRE_DT = DATE '2026-12-18' AND A.BILL_CYC_CD = 'Z3'
+GROUP BY J.ADJ_STATUS_FLG, F.FT_TYPE_FLG, B.BILL_DT, B.DUE_DT, B.BILL_STAT_FLG
+ORDER BY 1, 2, 3</pre></details>
+  <details><summary>What CMRMLPCT would cancel for Z3, window 2026-11-23</summary>
+<pre>WITH SEL AS (
+  SELECT DISTINCT BILL.ACCT_ID FROM CI_BILL BILL
+  WHERE BILL.BILL_CYC_CD = 'Z3' AND BILL.WIN_START_DT = DATE '2026-11-23' AND BILL.BILL_STAT_FLG = 'C')
+SELECT CASE WHEN ADJ.CRE_DT = DATE '2026-12-18' THEN 'intended' ELSE 'earlier' END GRP,
+       COUNT(DISTINCT ADJ.ADJ_ID) N_ADJ, COUNT(DISTINCT SA.ACCT_ID) N_ACCT, SUM(ADJ.ADJ_AMT) AMT,
+       SUM(CASE WHEN ADJ.ADJ_AMT &lt; 0 THEN 1 ELSE 0 END) NEG_N
+FROM SEL
+JOIN CI_SA SA ON SA.ACCT_ID = SEL.ACCT_ID
+JOIN CI_ADJ ADJ ON ADJ.SA_ID = SA.SA_ID
+JOIN CI_FT FT ON FT.SA_ID = SA.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID AND FT.FT_TYPE_FLG = 'AD'
+WHERE ADJ.ADJ_STATUS_FLG = '50' AND ADJ.ADJ_TYPE_CD = 'LPC' AND ADJ.CRE_DT &gt;= DATE '2025-11-28'
+GROUP BY CASE WHEN ADJ.CRE_DT = DATE '2026-12-18' THEN 'intended' ELSE 'earlier' END</pre></details>
+  <details><summary>LPC date and switch on Z3's 12-23 bills</summary>
+<pre>SELECT B.BILL_DT, B.DUE_DT, B.LATE_PAY_CHARGE_SW, B.LATE_PAY_CHARGE_DT, COUNT(*) N
+FROM CI_BILL B
+WHERE B.BILL_CYC_CD = 'Z3' AND B.WIN_START_DT = DATE '2026-12-21'
+GROUP BY B.BILL_DT, B.DUE_DT, B.LATE_PAY_CHARGE_SW, B.LATE_PAY_CHARGE_DT</pre></details>
+</div></section>
+
+<section class="s"><div class="no">M</div><div>
+  <h2>Method</h2>
+  <ul>
+    <li>Read-only SELECTs against DELCO production on 2026-12-31: <span class="m">CI_BILL</span>, <span class="m">CI_BILL_CYC_SCH</span>, <span class="m">CI_BATCH_RUN</span>, <span class="m">CI_BATCH_CTRL</span>, <span class="m">CI_BATCH_CTRL_ALG</span>, <span class="m">CI_ALG_PARM</span>, <span class="m">CI_ALG_TYPE</span>, <span class="m">CI_SCR_STEP</span>, <span class="m">CI_ADJ</span>, <span class="m">CI_FT</span>, <span class="m">CI_SA</span>, <span class="m">CI_ACCT</span>, <span class="m">CI_PAY</span>, <span class="m">CI_PAY_EVENT</span>.</li>
+    <li>"Z3 accounts" in 01 and 02 means the account's bill cycle; the CMRMLPCT figures in 03 use the batch's own selection (bills of window 2026-11-23), so the two differ by a few LPCs.</li>
+    <li>Payments counted are frozen payments dated on or after 2026-12-23 on accounts with a frozen 12-18 LPC.</li>
+    <li>Only counts and totals are shown; no account, person or bill is named.</li>
+  </ul>
+  <footer>DELCO · ADW-302 · production impact check, 2026-12-31</footer>
+</div></section>
+
+</div></section>
+</body>
+</html>
