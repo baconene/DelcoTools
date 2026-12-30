@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Unit and integration test plan for the rebuilt CMRMLPCT batch: import, parameter errors, REPORT, UPDATE, ROLLBACK, single account and single bill runs, idempotency, bill impact, configuration rollback and the production run checks.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>CMRMLPCT Test Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a test plan DELCO testers work through in non-production, then production. IDEA a test sheet on a clipboard: each case a row with its parameters, steps, expected result and the query that proves it, and a status the tester ticks. PICTURE the case list with a tally bar of pass / fail / not run on top. COLOUR shared ADW-302 palette, green pass, red fail. TYPE Hanken Grotesk + JetBrains Mono. LAYOUT title, tally and filters, case list, then verification queries and test data. */
+
+/* VOICE work: an impact check for DELCO billing staff and the support team
+   IDEA the billing calendar from the due date to the next bill: each batch event a station, the LPC as the yellow chip that has already moved onto the next bill
+   PICTURE a dated strip of stations from Tue 12-15 to Wed 2027-01-27, with today marked and the point where each option stops being possible
+   COLOUR white / black as on the ADW-293 pages, safety yellow for LPCs, red for what cancels more than intended, green for what still works
+   TYPE Hanken Grotesk 500 display + text, JetBrains Mono for batch codes, numbers in SQL
+   LAYOUT finding title and lede with four figures, the strip full width, then numbered sections in one reading column with wide tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--line:light-dark(#d8d8d4,#3a3a37);--plane:light-dark(#efefeb,#252523);--hol:light-dark(#d8d8d4,#3b3b38);--yel:#ffe600;--red:light-dark(#c8321e,#ff6a52);--ok:light-dark(#1d6b3a,#6fd39a);--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+.kick{font-size:14px;color:var(--mute);margin:0 0 10px}
+.kick b{color:var(--ink)}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.status{display:inline-block;margin-top:14px;border:1px solid var(--ink);padding:3px 8px;font-size:14px;font-weight:700}
+code,.m{font-family:var(--mono);font-size:.88em}
+/* sections */
+section.s{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 24px;border-top:1px solid var(--line);padding-top:28px;margin-top:8px}
+.no{font-family:var(--mono);font-size:14px;color:var(--mute);padding-top:6px}
+h2{font-weight:500;font-size:28px;letter-spacing:-.01em;line-height:1.15;margin:0 0 12px}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:6px}
+.three h3{margin-top:0}
+.three p{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.m,td .m{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+pre{margin:0 0 14px;background:var(--plane);border:1px solid var(--line);padding:12px 14px;font:13px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+pre.log b{background:var(--yel);color:#111;font-weight:600}
+ol.run{margin:0;padding-left:1.4em;max-width:72ch}
+ol.run li{margin-bottom:8px}
+details{margin:0 0 10px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+pre.code{max-height:620px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--mute)}
+table.kv td:first-child{width:15em;color:var(--mute)}
+/* configuration wiring */
+.wire{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 0;min-width:900px;margin:14px 0 6px}
+.wire .bc{grid-row:1/3;border:2px solid var(--ink);padding:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;margin-right:18px;position:relative}
+.wire .bc::after{content:"";position:absolute;right:-19px;top:25%;bottom:25%;width:18px;border:1px solid var(--ink);border-left:0}
+.wire small{font-size:13px;color:var(--mute)}
+.wire b{font-size:15px;font-weight:600}
+.wire .ln{display:grid;grid-template-columns:150px 22px repeat(3,minmax(0,1fr) 22px);align-items:center}
+.wire .ln>.ob:last-child{grid-column:span 2}
+.wire .ev{font-size:13px;font-weight:700;padding:0 8px 0 14px}
+.wire .ob{border:1px solid var(--line);background:var(--plane);padding:8px 10px;display:flex;flex-direction:column;gap:1px}
+.wire .ob.sc{border-color:var(--ink);background:var(--bg)}
+.wire .ar{height:1px;background:var(--ink);position:relative}
+.wire .ar::after{content:"";position:absolute;right:0;top:-4px;border:4.5px solid transparent;border-left:7px solid var(--ink);border-right:0}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media(max-width:860px){.three,.say{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:600px){section.s{grid-template-columns:minmax(0,1fr)}.no{padding:0 0 4px}h2{font-size:24px}
+  .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
+  table.kv td:first-child{width:100%}
+  .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
+a{color:var(--ink);text-underline-offset:2px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px;margin-top:26px;border-top:2px solid var(--ink)}
+.figs div{padding-top:10px;font-size:14px;color:var(--mute)}
+.figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}
+.figs .x b{color:var(--red)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.line{display:grid;grid-template-columns:repeat(8,minmax(118px,1fr));min-width:980px;margin-top:30px;border-top:2px solid var(--ink)}
+.st{border-left:1px solid var(--line);padding:10px 10px 14px;font-size:13.5px;position:relative}
+.st:first-child{border-left:0;padding-left:0}
+.st .d{display:block;font-weight:700;font-size:15px}
+.st .w{color:var(--mute);display:block;margin-bottom:6px}
+.st.now{background:var(--plane)}
+.st.hol{background:repeating-linear-gradient(135deg,var(--hol) 0 6px,transparent 6px 12px)}
+.st p{margin:6px 0 0;font-size:13.5px}
+.chip{display:inline-block;padding:3px 6px;font-size:13px;font-weight:700;line-height:1.2}
+.chip.y{background:var(--yel);color:#111}
+.chip.x{background:var(--red);color:#fff}
+.chip.ok{border:1px solid var(--ok);color:var(--ok)}
+.chip.o{border:1px solid var(--ink)}
+.chip.ghost{border:1px dashed var(--mute);color:var(--mute);font-weight:400}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.verdict{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:6px}
+.verdict>div{border-top:4px solid var(--ink);padding-top:10px}
+.verdict .no-go{border-top-color:var(--red)}
+.verdict .go{border-top-color:var(--ok)}
+.verdict h3{margin-top:0}
+.verdict p{margin:0 0 10px}
+@media(max-width:860px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}.verdict{grid-template-columns:minmax(0,1fr)}}
+
+
+
+.tally{display:flex;height:14px;border:1px solid var(--ink);margin:18px 0 6px;max-width:640px}
+.tally i{display:block;height:100%}
+.tally .p{background:var(--ok)}.tally .f{background:var(--red)}.tally .b{background:var(--yel)}
+.tl{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--mute)}
+.tl b{color:var(--ink);font-variant-numeric:tabular-nums}
+.filt{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;margin:18px 0 8px}
+.filt label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:4px}
+.filt select,.filt input{font:15px "Hanken Grotesk",system-ui,sans-serif;padding:6px 8px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);min-width:150px}
+.filt button,.case button{font:14px "Hanken Grotesk",system-ui,sans-serif;border:1px solid var(--ink);background:var(--bg);color:var(--ink);padding:6px 10px;cursor:pointer}
+.filt button:focus-visible,.case button:focus-visible,.filt select:focus-visible,.filt input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.cases{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.case{border-bottom:1px solid var(--line);padding:14px 0;display:grid;grid-template-columns:72px minmax(0,1fr) 220px;gap:6px 18px}
+.case .id{font:600 15px var(--mono)}
+.case .id small{display:block;font:12.5px "Hanken Grotesk",system-ui,sans-serif;color:var(--mute);margin-top:2px}
+.case h3{margin:0 0 6px;font-size:16px}
+.case dl{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:3px 12px;margin:0;font-size:14.5px}
+.case dt{color:var(--mute)}
+.case dd{margin:0}
+.case pre{margin:6px 0 0;font-size:12.5px}
+.cst{display:flex;flex-wrap:wrap;gap:6px;align-content:start}
+.case button[aria-pressed=true].p{background:var(--ok);border-color:var(--ok);color:#fff}
+.case button[aria-pressed=true].f{background:var(--red);border-color:var(--red);color:#fff}
+.case button[aria-pressed=true].b{background:var(--yel);border-color:#111;color:#111}
+.case textarea{width:100%;font:13.5px "Hanken Grotesk",system-ui,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:6px;min-height:52px;resize:vertical}
+.env{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;border:1px solid var(--ink)}
+.env.prod{background:var(--ink);color:var(--bg)}
+.empty{padding:20px 0;color:var(--mute)}
+@media(max-width:900px){.case{grid-template-columns:60px minmax(0,1fr)}.case .cst{grid-column:1/-1}}
+@media(max-width:520px){.case{grid-template-columns:minmax(0,1fr)}.case dl{grid-template-columns:minmax(0,1fr)}.case dt{margin-top:4px}}
+
+/* ADW-302 side flow (shared by the five pages) */
+.adwnav{position:fixed;top:0;bottom:0;left:0;width:248px;border-right:1px solid var(--line);background:var(--bg);padding:calc(28px + env(safe-area-inset-top,0px)) 18px 24px max(20px,env(safe-area-inset-left,0px));overflow-y:auto;z-index:20}
+.adwnav .t{font-size:13px;color:var(--mute);margin:0;line-height:1.35}
+.adwnav .t b{color:var(--ink);font-size:15px;display:block}
+.adwnav ol{list-style:none;margin:20px 0 0;padding:0;position:relative}
+.adwnav>ol::before{content:"";position:absolute;left:12px;top:14px;bottom:30px;width:2px;background:var(--line)}
+.adwnav>ol>li{position:relative;padding:0 0 20px 38px}
+.adwnav>ol>li>a{display:block;text-decoration:none;font-weight:500;line-height:1.25;color:var(--ink)}
+.adwnav>ol>li>a:hover{text-decoration:underline}
+.adwnav .n{position:absolute;left:0;top:-3px;width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);background:var(--bg);font:600 12px/22px var(--mono);text-align:center;color:var(--ink)}
+.adwnav li[aria-current] .n{background:var(--yel);color:#111;border-color:#111}
+.adwnav li[aria-current]>a{font-weight:700}
+.adwnav small{display:block;color:var(--mute);font-size:13px;margin-top:2px;font-weight:400}
+.adwnav .sub{margin:10px 0 0;padding:0;border-left:2px solid var(--ink)}
+.adwnav .sub a{display:block;padding:4px 0 4px 10px;font-size:13.5px;color:var(--mute);text-decoration:none;line-height:1.3}
+.adwnav .sub a:hover{color:var(--ink)}
+.adwnav .sub a.on{color:var(--ink);font-weight:700;margin-left:-2px;border-left:2px solid var(--yel);padding-left:10px}
+.adwnav a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+body{padding-left:248px}
+@media(max-width:1099px){
+  body{padding-left:0}
+  body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:21}
+  .adwnav{position:sticky;top:env(safe-area-inset-top,0px);bottom:auto;width:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px max(5vw,16px,env(safe-area-inset-right,0px)) 10px max(5vw,16px,env(safe-area-inset-left,0px));overflow-x:auto;display:flex;align-items:center;gap:18px}
+  .adwnav .t,.adwnav small,.adwnav .sub{display:none}
+  .adwnav ol{display:flex;margin:0;gap:4px}
+  .adwnav>ol::before{left:13px;right:13px;top:12px;bottom:auto;width:auto;height:2px}
+  .adwnav>ol>li{padding:0 16px 0 32px;white-space:nowrap;flex:none}
+  .adwnav>ol>li>a{font-size:14px;line-height:20px}
+  .adwnav .n{top:-3px}
+}
+@media print{.adwnav{display:none}body{padding-left:0}}
+</style>
+</head>
+<body>
+<!--adwnav--><nav class="adwnav" aria-label="ADW-302 documentation"><p class="t"><b>ADW-302</b>DELCO · waive LPC on Z3 bills due 2026-12-15</p><ol><li><span class="n">1</span><a href="../../adw-302-lpc-waiver-impact.html">Impact analysis<small>What the waiver changes</small></a></li><li><span class="n">2</span><a href="../../adw-302-lpc-waiver-impact/impact-report/">Impact report<small>Numbers by cycle, forecast</small></a></li><li><span class="n">3</span><a href="../../adw-302-lpc-waiver-impact/batch-design/">Batch design and development<small>How CMRMLPCT now works</small></a></li><li aria-current="page"><span class="n">4</span><a href="../../adw-302-lpc-waiver-impact/testing/">Testing<small>Test plan and checks</small></a><div class="sub" id="adwSub"></div></li><li><span class="n">5</span><a href="../../adw-302-lpc-waiver-impact/batch-manual/">Batch manual<small>How to run it</small></a></li></ol></nav><!--/adwnav-->
+<section class="band"><div class="wrap">
+  <p class="kick"><b>DELCO</b> · ADW-302 · testing · batch CMRMLPCT</p>
+  <h1>26 cases: prove the batch cancels only the 12-18 LPCs, and puts back only what it cancelled</h1>
+  <p class="lede">Run cases T01 to T22 in DELCO non-production after importing the ADW-302 bundle, then P01 to P04 in production. Each case lists its batch parameters, the steps, the expected result and how to verify it. Ticks and notes are saved in this browser only; record the final results in the ticket.</p>
+  <div class="tally" id="tally" aria-hidden="true"></div>
+  <div class="tl" id="tl"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+
+<section class="s"><div class="no">01</div><div>
+<h2>Test cases</h2>
+<div class="filt">
+  <label for="fArea">Area<select id="fArea"><option value="">All areas</option></select></label>
+  <label for="fEnv">Environment<select id="fEnv"><option value="">Both</option><option value="non-prod">Non-production</option><option value="prod">Production</option></select></label>
+  <label for="fSt">Status<select id="fSt"><option value="">Any</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="blocked">Blocked</option><option value="">Not run</option></select></label>
+  <label for="fQ">Search<input id="fQ" type="search" placeholder="UPDATE, billId, 1314..."></label>
+  <button type="button" id="fReset">Clear ticks</button>
+</div>
+<ul class="cases" id="cases"></ul>
+</div></section>
+
+<section class="s"><div class="no">02</div><div>
+<h2>Test data: how to pick it</h2>
+<p>Pick the accounts in the environment under test with these queries; do not copy ids from production into test documents. Run every query read-only.</p>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Need</th><th>How to find it</th></tr></thead>
+<tbody>
+<tr><td data-l="Need">Account with one 12-18 LPC, billed</td><td data-l="How">Query Q1 with <code>FT.BILL_ID &lt;&gt; ' '</code>; take an account with 1 row. Its window bill is Q2 row 1, the bill carrying the LPC is <code>FT.BILL_ID</code></td></tr>
+<tr><td data-l="Need">Account with an unbilled 12-18 LPC</td><td data-l="How">Q1 with <code>FT.BILL_ID = ' '</code> (15 in production on 12-31)</td></tr>
+<tr><td data-l="Need">Account with LPCs before 12-18 too</td><td data-l="How">Q3: accounts with a 12-18 LPC and an earlier frozen LPC</td></tr>
+<tr><td data-l="Need">Negative LPC on the account</td><td data-l="How">Q3 with <code>ADJ_AMT &lt; 0</code> (16 in production, all before 12-18)</td></tr>
+<tr><td data-l="Need">Manually cancelled 12-18 LPC</td><td data-l="How">Q4: status 60 with reason CTYR or MSCR</td></tr>
+<tr><td data-l="Need">Bill whose account has no Z3 11-23 bill</td><td data-l="How">Any completed bill of a Z4 account</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="s"><div class="no">03</div><div>
+<h2>Verification queries</h2>
+<p>Use these before and after each run. Bind values: billCycleCode Z3, window 2026-11-23, LPC date 2026-12-18 (in non-production, the dates of the copied data).</p>
+<h3>Q1 · 12-18 LPCs that UPDATE would cancel</h3>
+<pre>SELECT SA.ACCT_ID, ADJ.ADJ_ID, ADJ.SA_ID, ADJ.ADJ_AMT, FT.BILL_ID
+  FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT
+ WHERE ADJ.SA_ID = SA.SA_ID
+   AND FT.SA_ID = SA.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID AND FT.FT_TYPE_FLG = 'AD'
+   AND ADJ.ADJ_STATUS_FLG = '50' AND ADJ.ADJ_TYPE_CD = 'LPC'
+   AND ADJ.CRE_DT = DATE '2026-12-18' AND ADJ.ADJ_AMT &gt; 0
+   AND SA.ACCT_ID IN (SELECT BILL.ACCT_ID FROM CI_BILL BILL
+                       WHERE BILL.BILL_CYC_CD = 'Z3' AND BILL.WIN_START_DT = DATE '2026-11-23'
+                         AND BILL.BILL_STAT_FLG = 'C')
+ ORDER BY SA.ACCT_ID, ADJ.ADJ_ID</pre>
+<h3>Q2 · Bills of one account</h3>
+<pre>SELECT BILL_ID, BILL_CYC_CD, WIN_START_DT, BILL_DT, DUE_DT, BILL_STAT_FLG
+  FROM CI_BILL WHERE ACCT_ID = :acctId ORDER BY BILL_DT</pre>
+<h3>Q3 · Every LPC of one account (status, reason, amount, bill)</h3>
+<pre>SELECT ADJ.ADJ_ID, ADJ.CRE_DT, ADJ.ADJ_AMT, ADJ.ADJ_STATUS_FLG, ADJ.CAN_RSN_CD, ADJ.COMMENTS,
+       FT.FT_TYPE_FLG, FT.BILL_ID, FT.ARS_DT, FT.CRE_DTTM
+  FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT
+ WHERE ADJ.SA_ID = SA.SA_ID AND SA.ACCT_ID = :acctId AND ADJ.ADJ_TYPE_CD = 'LPC'
+   AND FT.SA_ID = ADJ.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID
+ ORDER BY ADJ.CRE_DT, ADJ.ADJ_ID, FT.FT_TYPE_FLG</pre>
+<h3>Q4 · 12-18 LPCs cancelled, by reason and cancel day</h3>
+<pre>SELECT ADJ.CAN_RSN_CD, TRUNC(AX.CRE_DTTM) CANCEL_DAY, COUNT(*) N, SUM(ADJ.ADJ_AMT) AMT
+  FROM CI_ADJ ADJ, CI_FT AX
+ WHERE AX.SIBLING_ID = ADJ.ADJ_ID AND AX.SA_ID = ADJ.SA_ID AND AX.FT_TYPE_FLG = 'AX'
+   AND ADJ.ADJ_STATUS_FLG = '60' AND ADJ.ADJ_TYPE_CD = 'LPC'
+   AND ADJ.CRE_DT = DATE '2026-12-18' AND ADJ.ADJ_AMT &gt; 0
+ GROUP BY ADJ.CAN_RSN_CD, TRUNC(AX.CRE_DTTM) ORDER BY 2, 1</pre>
+<h3>Q5 · Reinstated LPCs</h3>
+<pre>SELECT R.ADJ_ID, R.SA_ID, R.ADJ_AMT, R.CRE_DT, R.ADJ_STATUS_FLG, R.COMMENTS
+  FROM CI_ADJ R
+ WHERE R.ADJ_TYPE_CD = 'LPC' AND R.COMMENTS LIKE 'ADW-302 reinstates LPC adjustment %'
+ ORDER BY R.ADJ_ID</pre>
+<h3>Q6 · Configuration after import</h3>
+<pre>SELECT 'PARM' K, TO_CHAR(SEQ_NUM) A, BATCH_PARM_NAME B, BATCH_PARM_VAL C FROM CI_BATCH_CTRL_P WHERE BATCH_CD = 'CMRMLPCT'
+UNION ALL
+SELECT 'STEP', TO_CHAR(STEP_SEQ_NUM), STEP_TYPE_FLG, TO_CHAR(SORT_SEQ5) FROM CI_SCR_STEP WHERE SCR_CD = 'CmRmvLPCPrcT'
+UNION ALL
+SELECT 'SQL', TO_CHAR(EFFDT, 'YYYY-MM-DD'), TO_CHAR(SEQNO), DBMS_LOB.SUBSTR(TO_CLOB(ALG_PARM_VAL), 200, 1)
+  FROM CI_ALG_PARM WHERE ALG_CD = 'CMRMVLPCSELT' AND SEQNO = 10
+ORDER BY 1, 2</pre>
+</div></section>
+
+<footer>DELCO · ADW-302 · testing · expected figures from production, read-only, 2026-12-31</footer>
+</div></section>
+
+<script>
+(function(){
+var P='Z3, 2026-11-23, OFER, lpcCreDate 2026-12-18';
+var C=[
+ ['T01','Import','non-prod','Configuration snapshot before import','—','Export or query (Q6) the current CMRMLPCT configuration in the test environment and keep the result.','Rows for 6 batch parameters, 4 process script steps and the old select SQL are recorded.','Q6'],
+ ['T02','Import','non-prod','Import the ADW-302 bundle','—','Import CMRMLPCT-ADW302.bundle.xml through Bundle Import.','Four entities import without error: CmRmvLPCSelT, CmRmvLPCPrcT, CMRMVLPCSELT, CMRMLPCT.','Q6: 11 parameters (lpcCreDate, commitMode = REPORT, acctId, billId, cancelledOnDate added), 10 process steps, new SQL with acctIdFilter and billIdFilter'],
+ ['T03','Import','non-prod','Scripts compile in the script editor','—','Open CmRmvLPCPrcT and CmRmvLPCSelT in Script, save without changes.','No compile or security error (no "Importing ... is not allowed").','Screen message'],
+ ['T04','Parameters','non-prod','lpcCreDate missing',P.replace(', lpcCreDate 2026-12-18','')+', lpcCreDate blank, acctId of a test account','Submit the batch.','Error 11001/1314 naming lpcCreDate; no adjustment changes.','Run tree error; Q3 unchanged'],
+ ['T05','Parameters','non-prod','lpcCreDate in the wrong form',P.replace('2026-12-18','12/18/2026')+', acctId','Submit the batch.','Error 11001/1312 naming lpcCreDate and the value; no change.','Run tree error; Q3 unchanged'],
+ ['T06','Parameters','non-prod','Unknown commitMode',P+', commitMode UDPATE, acctId','Submit the batch.','Log line "CMRMLPCT WARNING commitMode UDPATE ..." then WOULD-CANCEL lines; nothing cancelled.','Log; Q3 unchanged'],
+ ['T07','Parameters','non-prod','ROLLBACK without cancelledOnDate',P+', commitMode ROLLBACK, acctId','Submit the batch.','Error 11001/1314 naming cancelledOnDate; no adjustment created.','Run tree error; Q5 empty'],
+ ['T08','REPORT','non-prod','REPORT, whole cycle',P+', commitMode REPORT','Run Q1, submit the batch, count WOULD-CANCEL lines.','WOULD-CANCEL lines = Q1 row count, same total amount; no data change.','Log count vs Q1; Q1 unchanged after'],
+ ['T09','REPORT','non-prod','REPORT, one account',P+', REPORT, acctId = account with a billed 12-18 LPC','Submit the batch.','One account processed; WOULD-CANCEL lines only for its 12-18 LPCs; no lines for other accounts.','Log; Q3'],
+ ['T10','REPORT','non-prod','REPORT, billId = window bill',P+', REPORT, billId = the account\'s Z3 2026-11-23 bill','Submit the batch.','Every 12-18 LPC of that account is listed.','Log vs Q3'],
+ ['T11','REPORT','non-prod','REPORT, billId = bill carrying the LPC',P+', REPORT, billId = the 12-21 bill that carries the LPC','Submit the batch.','Only LPCs whose FT.BILL_ID is that bill are listed; an unbilled 12-18 LPC on the same account is not.','Log vs Q3'],
+ ['T12','REPORT','non-prod','REPORT, billId of an account outside the window',P+', REPORT, billId = a Z4 bill','Submit the batch.','No account selected; no WOULD-CANCEL lines.','Run tree: 0 records'],
+ ['T13','UPDATE','non-prod','UPDATE, one account',P+', commitMode UPDATE, acctId = account from T09','Submit the batch.','Its 12-18 LPCs become status 60 with reason OFER and an AX FT dated today; CANCELLED lines match T09.','Q3, Q4'],
+ ['T14','UPDATE','non-prod','Older and negative LPCs untouched','Same run as T13 on an account from Q3 with earlier LPCs','Check the account after T13.','LPCs created before 12-18, and negative LPCs, stay frozen (status 50).','Q3'],
+ ['T15','UPDATE','non-prod','UPDATE run again',P+', UPDATE, same acctId','Submit the batch a second time.','No CANCELLED lines; nothing changes.','Log; Q3'],
+ ['T16','UPDATE','non-prod','UPDATE, billId = bill carrying the LPC',P+', UPDATE, billId from T11','Submit the batch.','Only that bill\'s 12-18 LPCs are cancelled.','Q3'],
+ ['T17','ROLLBACK','non-prod','Preview ROLLBACK',P+', REPORT, cancelledOnDate = day of T13, acctId','Submit the batch.','WOULD-REINSTATE lines = CANCELLED lines of T13; nothing created.','Log vs T13; Q5 empty'],
+ ['T18','ROLLBACK','non-prod','ROLLBACK, one account',P+', ROLLBACK, cancelledOnDate = day of T13, acctId','Submit the batch.','One new frozen LPC per cancelled one: same SA, amount, type LPC, CRE_DT 2026-12-18, same arrears date, comment "ADW-302 reinstates LPC adjustment <old id>".','Q5, Q3'],
+ ['T19','ROLLBACK','non-prod','ROLLBACK run again',P+', ROLLBACK, same parameters as T18','Submit the batch.','SKIP-ALREADY-REINSTATED for each; no new adjustment.','Log; Q5 count unchanged'],
+ ['T20','ROLLBACK','non-prod','Manual cancellations stay cancelled',P+', ROLLBACK, cancelledOnDate = day a CTYR cancellation was made, acctId of that account','Submit the batch.','No REINSTATED line for the CTYR or MSCR LPC (reason does not match).','Q4, Q5'],
+ ['T21','Bills','non-prod','Effect on the next bill','Accounts from T13 and T18','Complete a bill for each account in the test environment.','T13 account: the cancel credit (AX) is on the bill. T18 account: the re-created LPC is a new charge on the bill.','Bill segments / FT with BILL_ID of the new bill'],
+ ['T22','Rollback bundle','non-prod','Restore the 2024 configuration','—','Import CMRMLPCT-rollback.bundle.xml (rebuild with current versions if the import refuses them).','Configuration equals the T01 snapshot: 6 parameters, 4 steps, old SQL.','Q6 vs T01'],
+ ['P01','Production','prod','REPORT, whole cycle',P+', REPORT','Run Q1, then the batch.','WOULD-CANCEL lines = Q1 (1,861 LPCs, 1,791 accounts, $5,123.42 on 2026-12-31, lower if staff cancelled more).','Log vs Q1'],
+ ['P02','Production','prod','UPDATE, one account',P+', UPDATE, acctId','Submit, then check.','That account\'s 12-18 LPCs cancelled with OFER; nothing else.','Q3, Q4'],
+ ['P03','Production','prod','UPDATE, whole cycle',P+', UPDATE','Submit; note the run date (cancelledOnDate for any ROLLBACK).','CANCELLED lines = P01 minus P02.','Log; Q4'],
+ ['P04','Production','prod','Nothing left to cancel',P+', REPORT','Run Q1 and a REPORT after P03.','Q1 returns 0 rows; no WOULD-CANCEL lines. Q4 shows the OFER row for the run date.','Q1, Q4']
+];
+var KEY='adw302-tests-v1',S={};try{S=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){S={};}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var areas=[];C.forEach(function(c){if(areas.indexOf(c[1])<0)areas.push(c[1]);});
+var fA=document.getElementById('fArea');areas.forEach(function(a){var o=document.createElement('option');o.value=a;o.textContent=a;fA.appendChild(o);});
+var list=document.getElementById('cases'),fE=document.getElementById('fEnv'),fS=document.getElementById('fSt'),fQ=document.getElementById('fQ');
+var fSnr=fS.options[4];fSnr.value='none';
+function render(){
+ var a=fA.value,e=fE.value,s=fS.value,q=fQ.value.trim().toLowerCase(),h='',n=0;
+ C.forEach(function(c){var st=(S[c[0]]||{}).s||'';
+  if(a&&c[1]!==a)return;if(e&&c[2]!==e)return;if(s==='none'&&st)return;if(s&&s!=='none'&&st!==s)return;
+  if(q&&c.join(' ').toLowerCase().indexOf(q)<0)return;n++;
+  var note=(S[c[0]]||{}).n||'';
+  h+='<li class="case" data-id="'+c[0]+'"><div class="id">'+c[0]+'<small>'+esc(c[1])+'</small></div><div><h3>'+esc(c[3])+' <span class="env'+(c[2]==='prod'?' prod':'')+'">'+(c[2]==='prod'?'production':'non-prod')+'</span></h3><dl>'+
+  '<dt>Parameters</dt><dd>'+esc(c[4])+'</dd><dt>Steps</dt><dd>'+esc(c[5])+'</dd><dt>Expected</dt><dd>'+esc(c[6])+'</dd><dt>Verify</dt><dd>'+esc(c[7])+'</dd></dl></div>'+
+  '<div class="cst"><button type="button" class="p" data-s="pass" aria-pressed="'+(st==='pass')+'">Pass</button><button type="button" class="f" data-s="fail" aria-pressed="'+(st==='fail')+'">Fail</button><button type="button" class="b" data-s="blocked" aria-pressed="'+(st==='blocked')+'">Blocked</button>'+
+  '<label style="width:100%;font-size:13px;color:var(--mute)">Note<textarea data-n="1" id="note-'+c[0]+'">'+esc(note)+'</textarea></label></div></li>';});
+ list.innerHTML=h||'<li class="empty">No case matches these filters.</li>';tally();
+}
+function tally(){var p=0,f=0,b=0;C.forEach(function(c){var st=(S[c[0]]||{}).s;if(st==='pass')p++;else if(st==='fail')f++;else if(st==='blocked')b++;});var t=C.length,r=t-p-f-b;
+ document.getElementById('tally').innerHTML='<i class="p" style="width:'+(p/t*100)+'%"></i><i class="f" style="width:'+(f/t*100)+'%"></i><i class="b" style="width:'+(b/t*100)+'%"></i>';
+ document.getElementById('tl').innerHTML='<span><b>'+p+'</b> pass</span><span><b>'+f+'</b> fail</span><span><b>'+b+'</b> blocked</span><span><b>'+r+'</b> not run</span><span>of '+t+' cases</span>';}
+list.addEventListener('click',function(ev){var b=ev.target.closest('button[data-s]');if(!b)return;var id=b.closest('.case').getAttribute('data-id');S[id]=S[id]||{};S[id].s=S[id].s===b.getAttribute('data-s')?'':b.getAttribute('data-s');save();render();});
+list.addEventListener('input',function(ev){if(!ev.target.matches('textarea[data-n]'))return;var id=ev.target.closest('.case').getAttribute('data-id');S[id]=S[id]||{};S[id].n=ev.target.value;save();});
+[fA,fE,fS].forEach(function(x){x.addEventListener('change',render);});fQ.addEventListener('input',render);
+var rb=document.getElementById('fReset');rb.addEventListener('click',function(){if(rb.getAttribute('data-arm')){S={};save();rb.removeAttribute('data-arm');rb.textContent='Clear ticks';render();}else{rb.setAttribute('data-arm','1');rb.textContent='Click again to clear all';setTimeout(function(){rb.removeAttribute('data-arm');rb.textContent='Clear ticks';},4000);}});
+render();
+})();
+</script>
+<!--adwnav--><script>
+(function(){var box=document.getElementById('adwSub');if(!box)return;var secs=[].slice.call(document.querySelectorAll('section.s'));var links=[];
+secs.forEach(function(s,i){var h=s.querySelector('h2');var no=s.querySelector('.no');if(!h)return;if(!s.id)s.id='s'+((no&&no.textContent.trim())||String(i+1));var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent;box.appendChild(a);links.push([s,a]);});
+if(!('IntersectionObserver' in window)||!links.length)return;var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(e){vis[e.target.id]=e.isIntersecting;});var on=null;links.forEach(function(p){if(!on&&vis[p[0].id])on=p[1];});links.forEach(function(p){p[1].classList.toggle('on',p[1]===on);});},{rootMargin:'-10% 0px -60% 0px'});links.forEach(function(p){io.observe(p[0]);});})();
+</script><!--/adwnav-->
+</body>
+</html>

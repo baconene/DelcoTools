@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="How the rebuilt CMRMLPCT batch cancels only the late payment charges of one creation date, previews with REPORT, cancels with UPDATE and puts them back with ROLLBACK, for a whole cycle, one account or one bill.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>CMRMLPCT Batch Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: design note for DELCO support and the developers who import and test the batch. IDEA a switchboard: set the batch parameters and watch the path one account takes through the script light up. PICTURE the logic explorer, controls left, lit route of eight stations right. COLOUR as the other ADW-302 pages: white/black, safety yellow for the active route, red for stops, green for what changes. TYPE Hanken Grotesk + JetBrains Mono. LAYOUT finding title with figures, explorer full width, then numbered sections. */
+
+/* VOICE work: an impact check for DELCO billing staff and the support team
+   IDEA the billing calendar from the due date to the next bill: each batch event a station, the LPC as the yellow chip that has already moved onto the next bill
+   PICTURE a dated strip of stations from Tue 12-15 to Wed 2027-01-27, with today marked and the point where each option stops being possible
+   COLOUR white / black as on the ADW-293 pages, safety yellow for LPCs, red for what cancels more than intended, green for what still works
+   TYPE Hanken Grotesk 500 display + text, JetBrains Mono for batch codes, numbers in SQL
+   LAYOUT finding title and lede with four figures, the strip full width, then numbered sections in one reading column with wide tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--line:light-dark(#d8d8d4,#3a3a37);--plane:light-dark(#efefeb,#252523);--hol:light-dark(#d8d8d4,#3b3b38);--yel:#ffe600;--red:light-dark(#c8321e,#ff6a52);--ok:light-dark(#1d6b3a,#6fd39a);--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+.kick{font-size:14px;color:var(--mute);margin:0 0 10px}
+.kick b{color:var(--ink)}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.status{display:inline-block;margin-top:14px;border:1px solid var(--ink);padding:3px 8px;font-size:14px;font-weight:700}
+code,.m{font-family:var(--mono);font-size:.88em}
+/* sections */
+section.s{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 24px;border-top:1px solid var(--line);padding-top:28px;margin-top:8px}
+.no{font-family:var(--mono);font-size:14px;color:var(--mute);padding-top:6px}
+h2{font-weight:500;font-size:28px;letter-spacing:-.01em;line-height:1.15;margin:0 0 12px}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:6px}
+.three h3{margin-top:0}
+.three p{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.m,td .m{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+pre{margin:0 0 14px;background:var(--plane);border:1px solid var(--line);padding:12px 14px;font:13px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+pre.log b{background:var(--yel);color:#111;font-weight:600}
+ol.run{margin:0;padding-left:1.4em;max-width:72ch}
+ol.run li{margin-bottom:8px}
+details{margin:0 0 10px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+pre.code{max-height:620px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--mute)}
+table.kv td:first-child{width:15em;color:var(--mute)}
+/* configuration wiring */
+.wire{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 0;min-width:900px;margin:14px 0 6px}
+.wire .bc{grid-row:1/3;border:2px solid var(--ink);padding:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;margin-right:18px;position:relative}
+.wire .bc::after{content:"";position:absolute;right:-19px;top:25%;bottom:25%;width:18px;border:1px solid var(--ink);border-left:0}
+.wire small{font-size:13px;color:var(--mute)}
+.wire b{font-size:15px;font-weight:600}
+.wire .ln{display:grid;grid-template-columns:150px 22px repeat(3,minmax(0,1fr) 22px);align-items:center}
+.wire .ln>.ob:last-child{grid-column:span 2}
+.wire .ev{font-size:13px;font-weight:700;padding:0 8px 0 14px}
+.wire .ob{border:1px solid var(--line);background:var(--plane);padding:8px 10px;display:flex;flex-direction:column;gap:1px}
+.wire .ob.sc{border-color:var(--ink);background:var(--bg)}
+.wire .ar{height:1px;background:var(--ink);position:relative}
+.wire .ar::after{content:"";position:absolute;right:0;top:-4px;border:4.5px solid transparent;border-left:7px solid var(--ink);border-right:0}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media(max-width:860px){.three,.say{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:600px){section.s{grid-template-columns:minmax(0,1fr)}.no{padding:0 0 4px}h2{font-size:24px}
+  .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
+  table.kv td:first-child{width:100%}
+  .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
+a{color:var(--ink);text-underline-offset:2px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px;margin-top:26px;border-top:2px solid var(--ink)}
+.figs div{padding-top:10px;font-size:14px;color:var(--mute)}
+.figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}
+.figs .x b{color:var(--red)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.line{display:grid;grid-template-columns:repeat(8,minmax(118px,1fr));min-width:980px;margin-top:30px;border-top:2px solid var(--ink)}
+.st{border-left:1px solid var(--line);padding:10px 10px 14px;font-size:13.5px;position:relative}
+.st:first-child{border-left:0;padding-left:0}
+.st .d{display:block;font-weight:700;font-size:15px}
+.st .w{color:var(--mute);display:block;margin-bottom:6px}
+.st.now{background:var(--plane)}
+.st.hol{background:repeating-linear-gradient(135deg,var(--hol) 0 6px,transparent 6px 12px)}
+.st p{margin:6px 0 0;font-size:13.5px}
+.chip{display:inline-block;padding:3px 6px;font-size:13px;font-weight:700;line-height:1.2}
+.chip.y{background:var(--yel);color:#111}
+.chip.x{background:var(--red);color:#fff}
+.chip.ok{border:1px solid var(--ok);color:var(--ok)}
+.chip.o{border:1px solid var(--ink)}
+.chip.ghost{border:1px dashed var(--mute);color:var(--mute);font-weight:400}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.verdict{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:6px}
+.verdict>div{border-top:4px solid var(--ink);padding-top:10px}
+.verdict .no-go{border-top-color:var(--red)}
+.verdict .go{border-top-color:var(--ok)}
+.verdict h3{margin-top:0}
+.verdict p{margin:0 0 10px}
+@media(max-width:860px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}.verdict{grid-template-columns:minmax(0,1fr)}}
+
+
+
+.ex{display:grid;grid-template-columns:minmax(260px,330px) minmax(0,1fr);gap:28px;margin-top:8px;border-top:2px solid var(--ink);padding-top:18px}
+.ctl fieldset{border:0;margin:0 0 16px;padding:0}
+.ctl legend{font-weight:700;font-size:14px;margin-bottom:6px;padding:0}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg label{position:relative}
+.seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.seg span{display:inline-block;border:1px solid var(--ink);padding:5px 10px;font-size:14px;line-height:1.3;cursor:pointer;background:var(--bg)}
+.seg input:checked+span{background:var(--ink);color:var(--bg)}
+.seg input:focus-visible+span{outline:3px solid var(--yel);outline-offset:2px}
+.ctl .hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.route{list-style:none;margin:0;padding:0;counter-reset:st}
+.route li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:0 12px;position:relative;padding-bottom:14px}
+.route li::before{counter-increment:st;content:counter(st);width:28px;height:28px;border-radius:50%;border:2px solid var(--line);color:var(--mute);font:600 12px/24px var(--mono);text-align:center;background:var(--bg);position:relative;z-index:1}
+.route li::after{content:"";position:absolute;left:13px;top:28px;bottom:0;width:2px;background:var(--line)}
+.route li:last-child::after{display:none}
+.route li.on::before{border-color:#111;background:var(--yel);color:#111}
+.route li.on::after{background:var(--ink)}
+.route li.stop::before{border-color:var(--red);background:var(--red);color:#fff;content:"!"}
+.route li.off{opacity:.42}
+.route b{display:block;font-size:15px}
+.route .d{font-size:14.5px;margin:2px 0 0}
+.route pre{margin:8px 0 0;font-size:12.5px}
+.out{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 20px;border-top:2px solid var(--ink);margin:4px 0 18px}
+.out div{padding-top:8px;font-size:13.5px;color:var(--mute)}
+.out b{display:block;font-size:24px;font-weight:500;color:var(--ink);line-height:1.15;font-variant-numeric:tabular-nums}
+.out .chg b{color:var(--ok)}
+.out .bad b{color:var(--red)}
+.say{font-size:16px;font-weight:700;margin:0 0 14px}
+.steps td:first-child{white-space:nowrap}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;border:1px solid var(--ink);margin-right:4px}
+.tag.new{background:var(--yel);color:#111;border-color:#111}
+.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.cmp h4{margin-top:0}
+@media(max-width:900px){.ex,.cmp{grid-template-columns:minmax(0,1fr)}.out{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* ADW-302 side flow (shared by the five pages) */
+.adwnav{position:fixed;top:0;bottom:0;left:0;width:248px;border-right:1px solid var(--line);background:var(--bg);padding:calc(28px + env(safe-area-inset-top,0px)) 18px 24px max(20px,env(safe-area-inset-left,0px));overflow-y:auto;z-index:20}
+.adwnav .t{font-size:13px;color:var(--mute);margin:0;line-height:1.35}
+.adwnav .t b{color:var(--ink);font-size:15px;display:block}
+.adwnav ol{list-style:none;margin:20px 0 0;padding:0;position:relative}
+.adwnav>ol::before{content:"";position:absolute;left:12px;top:14px;bottom:30px;width:2px;background:var(--line)}
+.adwnav>ol>li{position:relative;padding:0 0 20px 38px}
+.adwnav>ol>li>a{display:block;text-decoration:none;font-weight:500;line-height:1.25;color:var(--ink)}
+.adwnav>ol>li>a:hover{text-decoration:underline}
+.adwnav .n{position:absolute;left:0;top:-3px;width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);background:var(--bg);font:600 12px/22px var(--mono);text-align:center;color:var(--ink)}
+.adwnav li[aria-current] .n{background:var(--yel);color:#111;border-color:#111}
+.adwnav li[aria-current]>a{font-weight:700}
+.adwnav small{display:block;color:var(--mute);font-size:13px;margin-top:2px;font-weight:400}
+.adwnav .sub{margin:10px 0 0;padding:0;border-left:2px solid var(--ink)}
+.adwnav .sub a{display:block;padding:4px 0 4px 10px;font-size:13.5px;color:var(--mute);text-decoration:none;line-height:1.3}
+.adwnav .sub a:hover{color:var(--ink)}
+.adwnav .sub a.on{color:var(--ink);font-weight:700;margin-left:-2px;border-left:2px solid var(--yel);padding-left:10px}
+.adwnav a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+body{padding-left:248px}
+@media(max-width:1099px){
+  body{padding-left:0}
+  body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:21}
+  .adwnav{position:sticky;top:env(safe-area-inset-top,0px);bottom:auto;width:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px max(5vw,16px,env(safe-area-inset-right,0px)) 10px max(5vw,16px,env(safe-area-inset-left,0px));overflow-x:auto;display:flex;align-items:center;gap:18px}
+  .adwnav .t,.adwnav small,.adwnav .sub{display:none}
+  .adwnav ol{display:flex;margin:0;gap:4px}
+  .adwnav>ol::before{left:13px;right:13px;top:12px;bottom:auto;width:auto;height:2px}
+  .adwnav>ol>li{padding:0 16px 0 32px;white-space:nowrap;flex:none}
+  .adwnav>ol>li>a{font-size:14px;line-height:20px}
+  .adwnav .n{top:-3px}
+}
+@media print{.adwnav{display:none}body{padding-left:0}}
+</style>
+</head>
+<body>
+<!--adwnav--><nav class="adwnav" aria-label="ADW-302 documentation"><p class="t"><b>ADW-302</b>DELCO · waive LPC on Z3 bills due 2026-12-15</p><ol><li><span class="n">1</span><a href="../../adw-302-lpc-waiver-impact.html">Impact analysis<small>What the waiver changes</small></a></li><li><span class="n">2</span><a href="../../adw-302-lpc-waiver-impact/impact-report/">Impact report<small>Numbers by cycle, forecast</small></a></li><li aria-current="page"><span class="n">3</span><a href="../../adw-302-lpc-waiver-impact/batch-design/">Batch design and development<small>How CMRMLPCT now works</small></a><div class="sub" id="adwSub"></div></li><li><span class="n">4</span><a href="../../adw-302-lpc-waiver-impact/testing/">Testing<small>Test plan and checks</small></a></li><li><span class="n">5</span><a href="../../adw-302-lpc-waiver-impact/batch-manual/">Batch manual<small>How to run it</small></a></li></ol></nav><!--/adwnav-->
+<section class="band"><div class="wrap">
+  <p class="kick"><b>DELCO</b> · ADW-302 · batch design and development · batch CMRMLPCT, scripts CmRmvLPCSelT and CmRmvLPCPrcT</p>
+  <h1>CMRMLPCT now cancels only the LPCs of one creation date, and can put them back</h1>
+  <p class="lede">The 2024 batch cancels every frozen LPC created since 2025-11-28 on each account in the cycle. The rebuild limits it to the LPCs created on <code>lpcCreDate</code> with a positive amount, adds a REPORT preview and a ROLLBACK, and can run for the whole cycle, one account or one bill.</p>
+  <div class="figs">
+    <div class="x"><b>18,763</b>LPCs the 2024 batch would cancel for Z3 / 2026-11-23</div>
+    <div><b>1,861</b>LPCs the rebuilt batch cancels (lpcCreDate 2026-12-18), $5,123.42</div>
+    <div><b>3</b>modes: REPORT (default), UPDATE, ROLLBACK</div>
+    <div><b>5</b>new batch parameters; 4 configuration entities changed</div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+
+<section class="s"><div class="no">01</div><div>
+<h2>Logic explorer: set the parameters, follow one account</h2>
+<p>The batch selects accounts, then runs the process script once per account. Choose parameters to see which steps run, which query is used, what changes, and the log lines it writes. Counts are for billCycleCode Z3, windowStartDate 2026-11-23, lpcCreDate 2026-12-18 (production, read-only, 2026-12-31).</p>
+<div class="ex">
+  <form class="ctl" id="ctl" onsubmit="return false">
+    <fieldset><legend>commitMode</legend><div class="seg">
+      <label><input type="radio" name="mode" value="REPORT" checked><span>REPORT</span></label>
+      <label><input type="radio" name="mode" value="UPDATE"><span>UPDATE</span></label>
+      <label><input type="radio" name="mode" value="ROLLBACK"><span>ROLLBACK</span></label>
+      <label><input type="radio" name="mode" value="UDPATE"><span>UDPATE (typo)</span></label>
+    </div></fieldset>
+    <fieldset><legend>cancelledOnDate</legend><div class="seg">
+      <label><input type="radio" name="can" value="" checked><span>blank</span></label>
+      <label><input type="radio" name="can" value="set"><span>day the UPDATE ran</span></label>
+    </div><p class="hint">Only read by ROLLBACK, and by REPORT as a ROLLBACK preview.</p></fieldset>
+    <fieldset><legend>Scope</legend><div class="seg">
+      <label><input type="radio" name="scope" value="all" checked><span>whole cycle</span></label>
+      <label><input type="radio" name="scope" value="acct"><span>acctId</span></label>
+      <label><input type="radio" name="scope" value="win"><span>billId: window bill</span></label>
+      <label><input type="radio" name="scope" value="lpc"><span>billId: bill carrying the LPC</span></label>
+      <label><input type="radio" name="scope" value="none"><span>billId: account has no window bill</span></label>
+    </div><p class="hint">Window bill = the account's Z3 bill of 2026-11-23. The bill carrying the LPC = the 12-21 Z3 bill on which the 12-18 LPC was billed.</p></fieldset>
+    <fieldset><legend>lpcCreDate</legend><div class="seg">
+      <label><input type="radio" name="cre" value="set" checked><span>2026-12-18</span></label>
+      <label><input type="radio" name="cre" value=""><span>blank</span></label>
+      <label><input type="radio" name="cre" value="bad"><span>12/18/2026</span></label>
+    </div></fieldset>
+  </form>
+  <div aria-live="polite">
+    <p class="say" id="say"></p>
+    <div class="out" id="out"></div>
+    <ol class="route" id="route"></ol>
+  </div>
+</div>
+</div></section>
+
+<section class="s"><div class="no">02</div><div>
+<h2>What changed, before and after</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Area</th><th>Before (2024, DW-459)</th><th>After (ADW-302)</th></tr></thead>
+<tbody>
+<tr><td data-l="Area">LPCs picked</td><td data-l="Before">Frozen, type LPC, created on or after 2025-11-28</td><td data-l="After">Frozen, type LPC, created on <code>lpcCreDate</code>, amount above zero</td></tr>
+<tr><td data-l="Area">Modes</td><td data-l="Before">Always cancels</td><td data-l="After"><code>commitMode</code> REPORT (default), UPDATE, ROLLBACK; anything else logs WARNING and runs REPORT</td></tr>
+<tr><td data-l="Area">Scope</td><td data-l="Before">Every account with a completed bill in the cycle and window</td><td data-l="After">Same, or one account (<code>acctId</code>) or one bill (<code>billId</code>), filtered in the select SQL and checked again per account</td></tr>
+<tr><td data-l="Area">Undo</td><td data-l="Before">None</td><td data-l="After">ROLLBACK re-creates each LPC the batch cancelled; a rollback bundle restores the 2024 configuration</td></tr>
+<tr><td data-l="Area">Log</td><td data-l="Before">Row count only</td><td data-l="After">One line per LPC with account, SA, adjustment, amount and bill</td></tr>
+<tr><td data-l="Area">Parameter errors</td><td data-l="Before">None checked</td><td data-l="After">Missing date: message 11001/1314. Date not YYYY-MM-DD: 11001/1312</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="s"><div class="no">03</div><div>
+<h2>Configuration wiring</h2>
+<p>Plug-in driven batch: the batch control runs the select algorithm once to list accounts, then the process algorithm once per account. Yellow marks what this change touches.</p>
+<div class="scroll"><table>
+<thead><tr><th>Entity</th><th>Name</th><th>Role</th><th>ADW-302</th></tr></thead>
+<tbody>
+<tr><td>Batch control</td><td class="m">CMRMLPCT</td><td>PluginDrivenGenericProcess, category F1AD</td><td><span class="tag new">changed</span>5 new parameters, long description</td></tr>
+<tr><td>Algorithm (F1BR)</td><td class="m">CMRMVLPCSELT</td><td>Select records; parameter 1 is the SQL, 2 THDS, 3 ACCT_ID</td><td><span class="tag new">changed</span>SQL of version 2020-01-01</td></tr>
+<tr><td>Script</td><td class="m">CmRmvLPCSelT</td><td>Binds billCycleCode, winStartDate; sets strategy and key field</td><td><span class="tag new">changed</span>binds acctIdFilter, billIdFilter</td></tr>
+<tr><td>Algorithm (F1BP)</td><td class="m">CMRMVLPCPRCT</td><td>Process record</td><td><span class="tag">unchanged</span></td></tr>
+<tr><td>Script</td><td class="m">CmRmvLPCPrcT</td><td>Cancels the LPCs of one account</td><td><span class="tag new">changed</span>4 steps become 10</td></tr>
+<tr><td>Algorithm types</td><td class="m">CMRMVLPCSELT, CMRMVLPCPRCT</td><td>Plug-in script types (PLSR)</td><td><span class="tag">unchanged</span></td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="s"><div class="no">04</div><div>
+<h2>Select SQL: same accounts, optional one account or bill</h2>
+<p>Blank <code>acctId</code> and <code>billId</code> bind as <code>%</code>, so the whole-cycle run selects the same 22,414 accounts as before (checked on production). With <code>acctId</code> it selects that account; with <code>billId</code>, the account the bill belongs to, if that account has a completed bill in the cycle and window.</p>
+<div class="cmp">
+<div><h4>Before</h4><pre>SELECT DISTINCT(BILL.ACCT_ID) FROM CI_BILL BILL
+WHERE BILL.BILL_CYC_CD = :billCycleCode
+AND BILL.WIN_START_DT = :winStartDate
+AND BILL.BILL_STAT_FLG = 'C'
+AND BILL.ACCT_ID BETWEEN :f1.lowId and :f1.highId
+ORDER BY BILL.ACCT_ID ASC</pre></div>
+<div><h4>After</h4><pre>SELECT DISTINCT(BILL.ACCT_ID) FROM CI_BILL BILL
+WHERE BILL.BILL_CYC_CD = :billCycleCode
+AND BILL.WIN_START_DT = :winStartDate
+AND BILL.BILL_STAT_FLG = 'C'
+AND BILL.ACCT_ID LIKE :acctIdFilter
+AND EXISTS (SELECT 1 FROM CI_BILL B2 WHERE B2.ACCT_ID = BILL.ACCT_ID AND B2.BILL_ID LIKE :billIdFilter)
+AND BILL.ACCT_ID BETWEEN :f1.lowId and :f1.highId
+ORDER BY BILL.ACCT_ID ASC</pre></div>
+</div>
+<details><summary>CmRmvLPCSelT step 2: binds (edit data)</summary><pre class="code">move "string(parm/hard/batchParms/BatchParm[name='billCycleCode']/value)" to $billCycleCode;
+move 'BILL_CYC_CD' to "parm/hard/bindVariables/+Bind/fieldName";
+move 'billCycleCode' to "parm/hard/bindVariables/Bind[last()]/name";
+move "$billCycleCode" to "parm/hard/bindVariables/Bind[last()]/value";
+     
+move "string(parm/hard/batchParms/BatchParm[name='windowStartDate']/value)" to $windowStartDate;
+move 'WIN_START_DT' to "parm/hard/bindVariables/+Bind/fieldName";
+move 'winStartDate' to "parm/hard/bindVariables/Bind[last()]/name";
+move "$windowStartDate" to "parm/hard/bindVariables/Bind[last()]/value";
+          
+//START- ADD- JBITIC - 2026-12-31
+// ADW-302: single account / single bill. Blank parameter = % (every account).
+move "normalize-space(parm/hard/batchParms/BatchParm[name='acctId']/value)" to $acctIdFilter;
+if ("$acctIdFilter = ''")
+    move '%' to $acctIdFilter;
+end-if;
+move 'ACCT_ID' to "parm/hard/bindVariables/+Bind/fieldName";
+move 'acctIdFilter' to "parm/hard/bindVariables/Bind[last()]/name";
+move "$acctIdFilter" to "parm/hard/bindVariables/Bind[last()]/value";
+
+move "normalize-space(parm/hard/batchParms/BatchParm[name='billId']/value)" to $billIdFilter;
+if ("$billIdFilter = ''")
+    move '%' to $billIdFilter;
+end-if;
+move 'BILL_ID' to "parm/hard/bindVariables/+Bind/fieldName";
+move 'billIdFilter' to "parm/hard/bindVariables/Bind[last()]/name";
+move "$billIdFilter" to "parm/hard/bindVariables/Bind[last()]/value";
+//END- ADD- JBITIC - 2026-12-31
+
+move "parm/soft[2]/value" to "parm/hard/batchStrategy";
+move "parm/soft[3]/value" to "parm/hard/keyField";</pre></details>
+</div></section>
+
+<section class="s"><div class="no">05</div><div>
+<h2>Process script CmRmvLPCPrcT, step by step</h2>
+<p>Changed code keeps the 2024 lines inside <code>//START - REMOVE- JBITIC - 2026-12-31</code> markers as comments, and the new lines inside <code>//START- ADD- JBITIC - 2026-12-31</code> markers.</p>
+<div class="scroll"><table class="steps">
+<thead><tr><th>Step</th><th>Type</th><th>What it does</th><th></th></tr></thead>
+<tbody>
+<tr><td>1</td><td>GVYM</td><td>Change history</td><td><span class="tag">ADW-302 line</span></td></tr>
+<tr><td>2</td><td>EDDT</td><td>Moves the account and the batch parameters into variables, then calls step 3. <code>string()</code> keeps a parameter left out from failing as an unbound variable</td><td><span class="tag">extended</span></td></tr>
+<tr><td>3</td><td>GVYM</td><td><code>retrieveLPCAdjustmentNotBilled</code>: reads mode and dates, applies the single account and single bill rules, then cancels or reinstates</td><td><span class="tag new">rewritten</span></td></tr>
+<tr><td>4</td><td>GVIM</td><td>Imports: adds datatypes.Date, Adjustment_DTO, BusinessServiceInstance</td><td><span class="tag">extended</span></td></tr>
+<tr><td>5</td><td>GVYM</td><td><code>cancelLpcs</code>: REPORT logs WOULD-CANCEL; UPDATE calls C1AdjustmentUpdate (isCancel, cancelReason), the same call as the 2024 code</td><td><span class="tag new">new</span></td></tr>
+<tr><td>6</td><td>GVYM</td><td><code>reinstateLpcs</code>: ROLLBACK calls C1-CreateFrozenAdjustment and writes a link comment on the new LPC</td><td><span class="tag new">new</span></td></tr>
+<tr><td>7</td><td>GVYM</td><td><code>lpcBillFilter</code>: decides what <code>billId</code> means for this account</td><td><span class="tag new">new</span></td></tr>
+<tr><td>8</td><td>GVYM</td><td><code>parmDate</code>: YYYY-MM-DD check, errors 11001/1314 and 11001/1312</td><td><span class="tag new">new</span></td></tr>
+<tr><td>9, 10</td><td>GVYM</td><td><code>clean</code> and <code>billText</code>: trimming and the bill id in the log</td><td><span class="tag new">new</span></td></tr>
+</tbody></table></div>
+<details><summary>Step 2: parameters (edit data)</summary><pre class="code">move "parm/hard/selectedFields/Field[name='ACCT_ID']/value" to $acctID;
+move "parm/hard/batchParms/BatchParm[name='lateFeeCanReason']/value" to $lateFeeCanReason;
+//START- ADD- JBITIC - 2026-12-31
+// ADW-302: string() so a parameter left out still gives an empty value, not an unbound variable.
+move "string(parm/hard/batchParms/BatchParm[name='billCycleCode']/value)" to $billCycleCode;
+move "string(parm/hard/batchParms/BatchParm[name='windowStartDate']/value)" to $windowStartDate;
+move "string(parm/hard/batchParms/BatchParm[name='lpcCreDate']/value)" to $lpcCreDate;
+move "string(parm/hard/batchParms/BatchParm[name='commitMode']/value)" to $commitMode;
+move "string(parm/hard/batchParms/BatchParm[name='acctId']/value)" to $acctIdParm;
+move "string(parm/hard/batchParms/BatchParm[name='billId']/value)" to $billIdParm;
+move "string(parm/hard/batchParms/BatchParm[name='cancelledOnDate']/value)" to $cancelledOnDate;
+//END- ADD- JBITIC - 2026-12-31
+invokeGroovy 'retrieveLPCAdjustmentNotBilled';</pre></details>
+<details><summary>Step 3: main method, with the 2024 code kept as comments</summary><pre class="code">void retrieveLPCAdjustmentNotBilled(){
+//START - REMOVE- JBITIC - 2026-12-31
+// ADW-302: the code below cancelled EVERY frozen LPC created since 11/28/2025 on the account.
+//   Account acctId = new Account_Id(evalString('$acctID')).getEntity();
+//   String cancelReason = evalString('$lateFeeCanReason');
+//      
+//    
+//    PreparedStatementQuery ps = createPreparedStatement(
+//    '''
+//        SELECT ADJ.ADJ_ID FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT 
+//        WHERE ADJ.SA_ID = SA.SA_ID  
+//          AND SA.ACCT_ID = :acctId 
+//          AND FT.SA_ID = SA.SA_ID 
+//          AND FT.SIBLING_ID = ADJ.ADJ_ID 
+//          AND ADJ.ADJ_STATUS_FLG = '50' 
+//          AND ADJ.ADJ_TYPE_CD = 'LPC' 
+//          AND ADJ.CRE_DT &gt;= TO_DATE('11/28/2025', 'MM/DD/YYYY')
+//    
+//    ''','Retrieve LPC Adjustment from Nov18')
+//    
+//  
+//    ps.bindEntity("acctId", acctId);
+//    List&lt;SQLResultRow&gt; rowList = ps.list();
+//    ps.close();
+//    ps.autoclose = false;
+//    
+//   
+//    logger.info("ps.list().size(): " +ps.list().size());
+//        
+//    if(ps.list().size() != 0){
+//        for( SQLResultRow adj : rowList){
+//            String adjId = adj.getString("ADJ_ID");
+//            Bool isCancel = Bool.TRUE;
+//            com.splwg.base.api.businessService.BusinessServiceInstance bsInstance = com.splwg.base.api.businessService.BusinessServiceInstance.create("C1AdjustmentUpdate");
+//            bsInstance.set("adjustmentId", adjId);
+//		    bsInstance.set("isCancel", isCancel);
+//            bsInstance.set("cancelReason", cancelReason);
+//            BusinessServiceDispatcher.execute(bsInstance);
+//        }
+//    }
+//    
+//
+//END- REMOVE- JBITIC - 2026-12-31
+//START- ADD- JBITIC - 2026-12-31
+    // ADW-302: only LPCs created on lpcCreDate with a positive amount; REPORT / UPDATE / ROLLBACK;
+    // optional single account (acctId) or single bill (billId).
+    String acct = clean(evalString('$acctID'))
+    String cancelReason = clean(evalString('$lateFeeCanReason'))
+
+    String mode = clean(evalString('$commitMode')).toUpperCase()
+    if (mode == '') {
+        mode = 'REPORT'
+    }
+    if (mode != 'REPORT' &amp;&amp; mode != 'UPDATE' &amp;&amp; mode != 'ROLLBACK') {
+        logger.info('CMRMLPCT WARNING commitMode ' + mode + ' is not REPORT, UPDATE or ROLLBACK: running REPORT, nothing is changed')
+        mode = 'REPORT'
+    }
+
+    Date lpcCreDt = parmDate('lpcCreDate', clean(evalString('$lpcCreDate')), true)
+    String cancelledOnText = clean(evalString('$cancelledOnDate'))
+    Date cancelledOn = parmDate('cancelledOnDate', cancelledOnText, mode == 'ROLLBACK')
+
+    // Single account: the select algorithm already returns only this account; checked again here.
+    String acctIdParm = clean(evalString('$acctIdParm'))
+    if (acctIdParm != '' &amp;&amp; acctIdParm != acct) {
+        return
+    }
+
+    // Single bill: '' = every LPC of the account, otherwise only the LPCs billed on that bill.
+    String lpcBillId = ''
+    String billIdParm = clean(evalString('$billIdParm'))
+    if (billIdParm != '') {
+        lpcBillId = lpcBillFilter(acct, billIdParm, clean(evalString('$billCycleCode')), clean(evalString('$windowStartDate')))
+        if (isNull(lpcBillId)) {
+            logger.info('CMRMLPCT ' + mode + ' SKIP-BILL acct ' + acct + ' bill ' + billIdParm + ': bill not found on this account')
+            return
+        }
+    }
+
+    // ROLLBACK, or REPORT with cancelledOnDate (preview of ROLLBACK), works on the cancelled LPCs.
+    if (mode == 'ROLLBACK' || (mode == 'REPORT' &amp;&amp; !isNull(cancelledOn))) {
+        reinstateLpcs(acct, cancelReason, lpcCreDt, cancelledOn, lpcBillId, mode)
+    } else {
+        cancelLpcs(acct, cancelReason, lpcCreDt, lpcBillId, mode)
+    }
+//END- ADD- JBITIC - 2026-12-31
+}</pre></details>
+<details><summary>Step 5: cancelLpcs (REPORT / UPDATE)</summary><pre class="code">//START- ADD- JBITIC - 2026-12-31
+// ADW-302. REPORT: log WOULD-CANCEL. UPDATE: cancel through C1AdjustmentUpdate (same call as before)
+// with lateFeeCanReason. Only frozen LPCs created on lpcCreDt with a positive amount.
+void cancelLpcs(String acct, String cancelReason, Date lpcCreDt, String lpcBillId, String mode) {
+    PreparedStatementQuery ps
+    if (lpcBillId == '') {
+        ps = createPreparedStatement('''
+            SELECT ADJ.ADJ_ID, ADJ.SA_ID, ADJ.ADJ_AMT, FT.BILL_ID
+              FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT
+             WHERE ADJ.SA_ID = SA.SA_ID
+               AND SA.ACCT_ID = :acctId
+               AND FT.SA_ID = SA.SA_ID
+               AND FT.SIBLING_ID = ADJ.ADJ_ID
+               AND FT.FT_TYPE_FLG = 'AD'
+               AND ADJ.ADJ_STATUS_FLG = '50'
+               AND ADJ.ADJ_TYPE_CD = 'LPC'
+               AND ADJ.CRE_DT = :lpcCreDt
+               AND ADJ.ADJ_AMT &gt; 0
+             ORDER BY ADJ.ADJ_ID
+        ''', 'ADW-302 LPCs to cancel')
+    } else {
+        ps = createPreparedStatement('''
+            SELECT ADJ.ADJ_ID, ADJ.SA_ID, ADJ.ADJ_AMT, FT.BILL_ID
+              FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT
+             WHERE ADJ.SA_ID = SA.SA_ID
+               AND SA.ACCT_ID = :acctId
+               AND FT.SA_ID = SA.SA_ID
+               AND FT.SIBLING_ID = ADJ.ADJ_ID
+               AND FT.FT_TYPE_FLG = 'AD'
+               AND FT.BILL_ID = :lpcBillId
+               AND ADJ.ADJ_STATUS_FLG = '50'
+               AND ADJ.ADJ_TYPE_CD = 'LPC'
+               AND ADJ.CRE_DT = :lpcCreDt
+               AND ADJ.ADJ_AMT &gt; 0
+             ORDER BY ADJ.ADJ_ID
+        ''', 'ADW-302 LPCs to cancel, one bill')
+        ps.bindString('lpcBillId', lpcBillId, 'BILL_ID')
+    }
+    ps.bindString('acctId', acct, 'ACCT_ID')
+    ps.bindDate('lpcCreDt', lpcCreDt)
+    List&lt;SQLResultRow&gt; rowList = ps.list()
+    ps.close()
+
+    for (SQLResultRow adj : rowList) {
+        String adjId = clean(adj.getString('ADJ_ID'))
+        String line = ' acct ' + acct + ' sa ' + clean(adj.getString('SA_ID')) + ' adj ' + adjId +
+            ' amt ' + adj.getBigDecimal('ADJ_AMT').toString() + ' bill ' + billText(adj.getString('BILL_ID'))
+        if (mode == 'UPDATE') {
+            BusinessServiceInstance bsInstance = BusinessServiceInstance.create('C1AdjustmentUpdate')
+            bsInstance.set('adjustmentId', adjId)
+            bsInstance.set('isCancel', Bool.TRUE)
+            bsInstance.set('cancelReason', cancelReason)
+            BusinessServiceDispatcher.execute(bsInstance)
+            logger.info('CMRMLPCT UPDATE CANCELLED' + line + ' reason ' + cancelReason)
+        } else {
+            logger.info('CMRMLPCT REPORT WOULD-CANCEL' + line)
+        }
+    }
+}
+//END- ADD- JBITIC - 2026-12-31</pre></details>
+<details><summary>Step 6: reinstateLpcs (ROLLBACK)</summary><pre class="code">//START- ADD- JBITIC - 2026-12-31
+// ADW-302 ROLLBACK. Re-creates, through C1-CreateFrozenAdjustment, each LPC that this batch cancelled:
+// status Canceled, reason lateFeeCanReason, created on lpcCreDt, positive amount, and its cancel FT
+// (AX) created on cancelledOn. Manual cancellations (other reasons or other days) are never touched.
+// The new LPC has the same SA, type, amount, adjustment date and arrears date, and the comment
+// 'ADW-302 reinstates LPC adjustment &lt;old id&gt;'; an LPC that already has a reinstatement is skipped,
+// so ROLLBACK can be run again safely. REPORT with cancelledOnDate logs WOULD-REINSTATE only.
+void reinstateLpcs(String acct, String cancelReason, Date lpcCreDt, Date cancelledOn, String lpcBillId, String mode) {
+    PreparedStatementQuery ps
+    if (lpcBillId == '') {
+        ps = createPreparedStatement('''
+            SELECT ADJ.ADJ_ID, ADJ.SA_ID, ADJ.ADJ_AMT, ADJ.CRE_DT, FT.ARS_DT, FT.BILL_ID
+              FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT, CI_FT AX
+             WHERE ADJ.SA_ID = SA.SA_ID
+               AND SA.ACCT_ID = :acctId
+               AND FT.SA_ID = SA.SA_ID
+               AND FT.SIBLING_ID = ADJ.ADJ_ID
+               AND FT.FT_TYPE_FLG = 'AD'
+               AND AX.SA_ID = SA.SA_ID
+               AND AX.SIBLING_ID = ADJ.ADJ_ID
+               AND AX.FT_TYPE_FLG = 'AX'
+               AND TRUNC(AX.CRE_DTTM) = :cancelledOn
+               AND ADJ.ADJ_STATUS_FLG = '60'
+               AND ADJ.CAN_RSN_CD = :cancelReason
+               AND ADJ.ADJ_TYPE_CD = 'LPC'
+               AND ADJ.CRE_DT = :lpcCreDt
+               AND ADJ.ADJ_AMT &gt; 0
+             ORDER BY ADJ.ADJ_ID
+        ''', 'ADW-302 LPCs to reinstate')
+    } else {
+        ps = createPreparedStatement('''
+            SELECT ADJ.ADJ_ID, ADJ.SA_ID, ADJ.ADJ_AMT, ADJ.CRE_DT, FT.ARS_DT, FT.BILL_ID
+              FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT, CI_FT AX
+             WHERE ADJ.SA_ID = SA.SA_ID
+               AND SA.ACCT_ID = :acctId
+               AND FT.SA_ID = SA.SA_ID
+               AND FT.SIBLING_ID = ADJ.ADJ_ID
+               AND FT.FT_TYPE_FLG = 'AD'
+               AND FT.BILL_ID = :lpcBillId
+               AND AX.SA_ID = SA.SA_ID
+               AND AX.SIBLING_ID = ADJ.ADJ_ID
+               AND AX.FT_TYPE_FLG = 'AX'
+               AND TRUNC(AX.CRE_DTTM) = :cancelledOn
+               AND ADJ.ADJ_STATUS_FLG = '60'
+               AND ADJ.CAN_RSN_CD = :cancelReason
+               AND ADJ.ADJ_TYPE_CD = 'LPC'
+               AND ADJ.CRE_DT = :lpcCreDt
+               AND ADJ.ADJ_AMT &gt; 0
+             ORDER BY ADJ.ADJ_ID
+        ''', 'ADW-302 LPCs to reinstate, one bill')
+        ps.bindString('lpcBillId', lpcBillId, 'BILL_ID')
+    }
+    ps.bindString('acctId', acct, 'ACCT_ID')
+    ps.bindDate('cancelledOn', cancelledOn)
+    ps.bindString('cancelReason', cancelReason, 'CAN_RSN_CD')
+    ps.bindDate('lpcCreDt', lpcCreDt)
+    List&lt;SQLResultRow&gt; rowList = ps.list()
+    ps.close()
+
+    for (SQLResultRow adj : rowList) {
+        String adjId = clean(adj.getString('ADJ_ID'))
+        String saId = clean(adj.getString('SA_ID'))
+        String marker = 'ADW-302 reinstates LPC adjustment ' + adjId
+        String line = ' acct ' + acct + ' sa ' + saId + ' adj ' + adjId +
+            ' amt ' + adj.getBigDecimal('ADJ_AMT').toString() + ' bill ' + billText(adj.getString('BILL_ID'))
+
+        PreparedStatementQuery done = createPreparedStatement('''
+            SELECT R.ADJ_ID
+              FROM CI_ADJ R
+             WHERE R.SA_ID = :saId
+               AND R.ADJ_TYPE_CD = 'LPC'
+               AND R.COMMENTS = :marker
+        ''', 'ADW-302 reinstatement already made')
+        done.bindString('saId', saId, 'SA_ID')
+        done.bindString('marker', marker, 'COMMENTS')
+        SQLResultRow already = done.firstRow()
+        done.close()
+        if (!isNull(already)) {
+            logger.info('CMRMLPCT ' + mode + ' SKIP-ALREADY-REINSTATED' + line + ' new ' + clean(already.getString('ADJ_ID')))
+            continue
+        }
+
+        if (mode == 'ROLLBACK') {
+            BusinessServiceInstance cr = BusinessServiceInstance.create('C1-CreateFrozenAdjustment')
+            cr.getGroup('input').set('serviceAgreement', saId)
+            cr.getGroup('input').set('adjustmentType', 'LPC')
+            cr.getGroup('input').set('adjustmentAmount', adj.getBigDecimal('ADJ_AMT'))
+            cr.getGroup('input').set('adjustmentDate', adj.getDate('CRE_DT'))
+            cr.getGroup('input').set('arrearsDate', adj.getDate('ARS_DT'))
+            cr = BusinessServiceDispatcher.execute(cr)
+            String newAdjId = clean(cr.getGroup('output').getString('adjustment'))
+
+            Adjustment newAdj = new Adjustment_Id(newAdjId).getEntity()
+            Adjustment_DTO dto = newAdj.getDTO()
+            dto.setComments(marker)
+            newAdj.setDTO(dto)
+            logger.info('CMRMLPCT ROLLBACK REINSTATED' + line + ' new ' + newAdjId)
+        } else {
+            logger.info('CMRMLPCT REPORT WOULD-REINSTATE' + line)
+        }
+    }
+}
+//END- ADD- JBITIC - 2026-12-31</pre></details>
+<details><summary>Step 7: lpcBillFilter (single bill)</summary><pre class="code">//START- ADD- JBITIC - 2026-12-31
+// ADW-302 single bill. Returns null when the bill is not on this account (account skipped);
+// '' when it is the account's bill in billCycleCode / windowStartDate (every LPC of the account);
+// otherwise the bill id itself (only the LPCs billed on that bill, FT.BILL_ID).
+String lpcBillFilter(String acct, String billId, String cyc, String win) {
+    PreparedStatementQuery ps = createPreparedStatement('''
+        SELECT BILL.ACCT_ID, BILL.BILL_CYC_CD, BILL.WIN_START_DT
+          FROM CI_BILL BILL
+         WHERE BILL.BILL_ID = :billId
+    ''', 'ADW-302 single bill')
+    ps.bindString('billId', billId, 'BILL_ID')
+    SQLResultRow row = ps.firstRow()
+    ps.close()
+    if (isNull(row) || clean(row.getString('ACCT_ID')) != acct) {
+        return null
+    }
+    if (clean(row.getString('BILL_CYC_CD')) == cyc &amp;&amp; win != '' &amp;&amp; Date.fromIso(win).equals(row.getDate('WIN_START_DT'))) {
+        return ''
+    }
+    return billId
+}
+//END- ADD- JBITIC - 2026-12-31</pre></details>
+<details><summary>Steps 8 to 10 and imports</summary><pre class="code">//START- ADD- JBITIC - 2026-12-31
+// ADW-302. YYYY-MM-DD batch parameter. Missing and required: 11001/1314. Wrong form: 11001/1312.
+Date parmDate(String name, String text, boolean required) {
+    if (text == '') {
+        if (required) {
+            addError(11001, 1314, name)
+        }
+        return null
+    }
+    if (text.length() != 10 || text.substring(4, 5) != '-' || text.substring(7, 8) != '-') {
+        addError(11001, 1312, name, text)
+    }
+    return Date.fromIso(text)
+}
+//END- ADD- JBITIC - 2026-12-31
+
+//START- ADD- JBITIC - 2026-12-31
+// ADW-302. Trimmed text, '' for null.
+String clean(String s) {
+    if (isEmptyOrNull(s)) {
+        return ''
+    }
+    return s.trim()
+}
+//END- ADD- JBITIC - 2026-12-31
+
+//START- ADD- JBITIC - 2026-12-31
+// ADW-302. Bill id for the log, 'unbilled' when the LPC is not on a bill yet.
+String billText(String billId) {
+    String b = clean(billId)
+    if (b == '') {
+        return 'unbilled'
+    }
+    return b
+}
+//END- ADD- JBITIC - 2026-12-31
+
+import com.splwg.ccb.domain.customerinfo.account.entity.Account
+import com.splwg.ccb.domain.customerinfo.account.entity.Account_Id
+import com.splwg.base.api.sql.PreparedStatementQuery
+import com.splwg.ccb.domain.adjustment.adjustment.entity.Adjustment
+import com.splwg.ccb.domain.adjustment.adjustment.entity.Adjustment_Id
+import com.splwg.base.api.sql.SQLResultRow
+import com.splwg.base.api.businessService.BusinessServiceDispatcher
+import com.splwg.base.api.datatypes.Bool
+//START- ADD- JBITIC - 2026-12-31
+import com.splwg.base.api.datatypes.Date
+import com.splwg.ccb.domain.adjustment.adjustment.entity.Adjustment_DTO
+import com.splwg.base.api.businessService.BusinessServiceInstance
+//END- ADD- JBITIC - 2026-12-31</pre></details>
+</div></section>
+
+<section class="s"><div class="no">06</div><div>
+<h2>ROLLBACK: which LPCs it puts back, and why only those</h2>
+<div class="three">
+<div><h3>Picked</h3><p>Status Canceled, type LPC, cancel reason = <code>lateFeeCanReason</code>, created on <code>lpcCreDate</code>, amount above zero, and its cancel FT (AX) created on <code>cancelledOnDate</code>, the day the UPDATE ran.</p></div>
+<div><h3>Never picked</h3><p>The 55 LPCs of 12-18 that staff cancelled one at a time between 12-18 and 12-30 used reasons CTYR (54) and MSCR (1), on other days. They do not match the reason or the day, so ROLLBACK leaves them cancelled.</p></div>
+<div><h3>Run again safely</h3><p>Each new LPC gets the comment <code>ADW-302 reinstates LPC adjustment &lt;old id&gt;</code>. ROLLBACK first looks for that comment on the SA and logs SKIP-ALREADY-REINSTATED instead of charging twice.</p></div>
+</div>
+<p style="margin-top:14px">The new LPC has the same SA, type, amount, adjustment date (2026-12-18) and arrears date as the one cancelled. It is a new charge, so it appears on the account's next bill, not on the bill that carried the original.</p>
+</div></section>
+
+<section class="s"><div class="no">07</div><div>
+<h2>Bundles and checks</h2>
+<div class="three">
+<div><h3>Rollback bundle, built first</h3><p>Built only from a read-only snapshot of the production configuration taken on 2026-12-31: the two scripts, the select algorithm and the batch control as they are today. Importing it restores the 2024 behaviour.</p></div>
+<div><h3>ADW-302 bundle</h3><p>The same four entities with the change, in import order: CmRmvLPCSelT, CmRmvLPCPrcT, CMRMVLPCSELT, CMRMLPCT. Both bundles hold environment details and are kept in the DELCO workspace, not on this site.</p></div>
+<div><h3>Checked</h3><p>Groovy compiles, also with static type checking, against the CCB 2.9 and 2.7 libraries. The new select and process queries were run read-only on production: 22,414 accounts; 1,861 LPCs on 1,791 accounts; each single account or bill filter selects one account.</p></div>
+</div>
+<h3>Left for the non-production test</h3>
+<p>Bundle import of every element; DELCO's script security check; the select SQL with the LIKE and EXISTS binds; that C1-CreateFrozenAdjustment sets the creation date from adjustmentDate; that the link comment can be written on a frozen LPC. See <a href="../testing/">Testing</a>.</p>
+</div></section>
+
+<footer>DELCO · ADW-302 · batch design and development · figures as of 2026-12-31, production read-only</footer>
+</div></section>
+
+<script>
+(function(){
+var F=document.getElementById('ctl'),say=document.getElementById('say'),out=document.getElementById('out'),route=document.getElementById('route');
+function v(n){var e=F.querySelector('input[name="'+n+'"]:checked');return e?e.value:'';}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var SCOPE={
+ all:{sel:'22,414 accounts',acct:'%',bill:'%',filter:'',n:'1,861',a:'1,791',amt:'$5,123.42',note:'every 12-18 LPC of each selected account'},
+ acct:{sel:'1 account',acct:'&lt;acctId&gt;',bill:'%',filter:'',n:'1 or 2',a:'1',amt:'that account',note:'every 12-18 LPC of the account'},
+ win:{sel:'1 account (owner of the bill)',acct:'%',bill:'&lt;billId&gt;',filter:'',n:'1 or 2',a:'1',amt:'that account',note:'the window bill means every 12-18 LPC of the account'},
+ lpc:{sel:'1 account (owner of the bill)',acct:'%',bill:'&lt;billId&gt;',filter:'AND FT.BILL_ID = :lpcBillId',n:'1',a:'1',amt:'that bill',note:'only the LPCs billed on that bill'},
+ none:{sel:'0 accounts',acct:'%',bill:'&lt;billId&gt;',filter:'',n:'0',a:'0',amt:'$0',note:'the bill\'s account has no Z3 2026-11-23 bill, so nothing is selected'}
+};
+function draw(){
+ var mode=v('mode'),can=v('can'),scope=v('scope'),cre=v('cre'),S=SCOPE[scope];
+ var eff=mode,warn=false;
+ if(['REPORT','UPDATE','ROLLBACK'].indexOf(mode)<0){warn=true;eff='REPORT';}
+ var reinstate=(eff==='ROLLBACK')||(eff==='REPORT'&&can==='set');
+ var stop=null;
+ if(cre==='')stop={at:3,msg:'Error 11001/1314: batch parameter lpcCreDate is required. Every account goes into error; nothing changes.'};
+ else if(cre==='bad')stop={at:3,msg:'Error 11001/1312: lpcCreDate value 12/18/2026 is not valid (YYYY-MM-DD). Nothing changes.'};
+ else if(eff==='ROLLBACK'&&can==='')stop={at:3,msg:'Error 11001/1314: batch parameter cancelledOnDate is required for ROLLBACK. Nothing changes.'};
+ var empty=scope==='none';
+ var steps=[];
+ steps.push({t:'Select accounts (CMRMVLPCSELT)',d:'Completed bills of Z3 with window 2026-11-23, acctIdFilter = '+S.acct+', billIdFilter = '+S.bill+'. Result: '+esc(S.sel)+'.'});
+ steps.push({t:'Read parameters (step 2)',d:'Account from the selected row; batch parameters into variables.'+(warn?' commitMode '+mode+' is unknown: log WARNING, run as REPORT.':'')});
+ steps.push({t:'Check dates (step 8)',d:'lpcCreDate '+(cre==='set'?'2026-12-18 ok':cre===''?'missing':'12/18/2026 wrong form')+'; cancelledOnDate '+(can==='set'?'set':'blank')+(eff==='ROLLBACK'?' (required)':'')+'.'});
+ steps.push({t:'Scope check (step 3, step 7)',d:scope==='all'?'No acctId or billId: every LPC of the account qualifies.':scope==='acct'?'acctId equals the selected account: continue.':scope==='none'?'Not reached: the select step returned no account.':esc(S.note)+'.'});
+ steps.push({t:reinstate?'Find cancelled LPCs (step 6)':'Find frozen LPCs (step 5)',d:'',pre:reinstate?
+  "ADJ_STATUS_FLG = '60' AND CAN_RSN_CD = :cancelReason\nAND ADJ_TYPE_CD = 'LPC' AND CRE_DT = :lpcCreDt AND ADJ_AMT > 0\nAND AX.FT_TYPE_FLG = 'AX' AND TRUNC(AX.CRE_DTTM) = :cancelledOn"+(S.filter?'\n'+S.filter:''):
+  "ADJ_STATUS_FLG = '50' AND ADJ_TYPE_CD = 'LPC'\nAND CRE_DT = :lpcCreDt AND ADJ_AMT > 0"+(S.filter?'\n'+S.filter:'')});
+ var act;
+ if(reinstate&&eff==='ROLLBACK')act='Skip an LPC whose reinstatement exists. Otherwise C1-CreateFrozenAdjustment (same SA, type LPC, amount, adjustment date, arrears date), then the comment "ADW-302 reinstates LPC adjustment <old id>".';
+ else if(reinstate)act='Log WOULD-REINSTATE for each; nothing is created.';
+ else if(eff==='UPDATE')act='C1AdjustmentUpdate with isCancel = true and cancelReason = lateFeeCanReason (OFER) for each LPC.';
+ else act='Log WOULD-CANCEL for each; nothing is cancelled.';
+ steps.push({t:'Act',d:act});
+ var tag=reinstate?(eff==='ROLLBACK'?'ROLLBACK REINSTATED':'REPORT WOULD-REINSTATE'):(eff==='UPDATE'?'UPDATE CANCELLED':'REPORT WOULD-CANCEL');
+ var line='CMRMLPCT '+tag+' acct A sa S adj X amt 2.75 bill '+'B'+(eff==='UPDATE'&&!reinstate?' reason OFER':'')+(eff==='ROLLBACK'?' new Y':'');
+ var logs=[];if(warn)logs.push('CMRMLPCT WARNING commitMode '+mode+' is not REPORT, UPDATE or ROLLBACK: running REPORT, nothing is changed');
+ logs.push(line);if(eff==='ROLLBACK')logs.push('CMRMLPCT ROLLBACK SKIP-ALREADY-REINSTATED acct A sa S adj X amt 2.75 bill B new Y   (second run)');
+ steps.push({t:'Log',d:'One line per LPC (A, S, X, B, Y stand for the real ids).',pre:logs.join('\n')});
+ // render route
+ var h='';steps.forEach(function(s,i){var n=i+1,cls='on';
+  if(stop&&n===stop.at)cls='stop';else if(stop&&n>stop.at)cls='off';else if(empty&&n>1)cls='off';
+  h+='<li class="'+cls+'"><div><b>'+s.t+'</b><p class="d">'+(cls==='stop'?esc(stop.msg):s.d)+'</p>'+(s.pre&&cls==='on'?'<pre>'+esc(s.pre)+'</pre>':'')+'</div></li>';});
+ route.innerHTML=h;
+ // outcome
+ var changes=!stop&&!empty&&(eff==='UPDATE'||eff==='ROLLBACK');
+ var verb=stop?'Stops with an error':empty?'Selects nothing':reinstate?(eff==='ROLLBACK'?'Re-creates the LPCs cancelled on cancelledOnDate':'Previews ROLLBACK'):(eff==='UPDATE'?'Cancels the 12-18 LPCs':'Previews UPDATE');
+ say.textContent=verb+(warn?' (typo read as REPORT)':'')+'.';
+ var cnt=stop||empty?'0':reinstate?(scope==='all'?'= UPDATE run':'= UPDATE run'):S.n;
+ out.innerHTML='<div><b>'+esc(S.sel.split(' (')[0])+'</b>selected</div>'+
+  '<div class="'+(changes?'chg':'')+'"><b>'+esc(cnt)+'</b>LPCs '+(changes?(reinstate?'reinstated':'cancelled'):'listed in the log')+'</div>'+
+  '<div class="'+(stop?'bad':changes?'chg':'')+'"><b>'+(stop?'error':changes?'yes':'no')+'</b>data changes'+(reinstate&&!stop?'; today 0 qualify, nothing is cancelled yet':scope==='all'&&!stop?'; '+esc(S.amt):'')+'</div>';
+}
+F.addEventListener('change',draw);draw();
+})();
+</script>
+<!--adwnav--><script>
+(function(){var box=document.getElementById('adwSub');if(!box)return;var secs=[].slice.call(document.querySelectorAll('section.s'));var links=[];
+secs.forEach(function(s,i){var h=s.querySelector('h2');var no=s.querySelector('.no');if(!h)return;if(!s.id)s.id='s'+((no&&no.textContent.trim())||String(i+1));var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent;box.appendChild(a);links.push([s,a]);});
+if(!('IntersectionObserver' in window)||!links.length)return;var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(e){vis[e.target.id]=e.isIntersecting;});var on=null;links.forEach(function(p){if(!on&&vis[p[0].id])on=p[1];});links.forEach(function(p){p[1].classList.toggle('on',p[1]===on);});},{rootMargin:'-10% 0px -60% 0px'});links.forEach(function(p){io.observe(p[0]);});})();
+</script><!--/adwnav-->
+</body>
+</html>

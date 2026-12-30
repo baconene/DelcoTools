@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="How to run the CMRMLPCT batch for ADW-302: preview, test on one account or one bill, cancel the 12-18 late payment charges, preview and run the rollback, read the log and fix errors.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>CMRMLPCT Batch Manual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: run book for the DELCO operator who submits the batch. IDEA the batch job submission form, filled in for the run you pick. PICTURE a run picker: choose what you want to do, see the filled parameter sheet, what to expect in the log and what to check after. COLOUR shared ADW-302 palette; yellow marks the values to type. TYPE Hanken Grotesk + JetBrains Mono. LAYOUT title with the run order strip, run picker full width, then reference sections. */
+
+/* VOICE work: an impact check for DELCO billing staff and the support team
+   IDEA the billing calendar from the due date to the next bill: each batch event a station, the LPC as the yellow chip that has already moved onto the next bill
+   PICTURE a dated strip of stations from Tue 12-15 to Wed 2027-01-27, with today marked and the point where each option stops being possible
+   COLOUR white / black as on the ADW-293 pages, safety yellow for LPCs, red for what cancels more than intended, green for what still works
+   TYPE Hanken Grotesk 500 display + text, JetBrains Mono for batch codes, numbers in SQL
+   LAYOUT finding title and lede with four figures, the strip full width, then numbered sections in one reading column with wide tables */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--line:light-dark(#d8d8d4,#3a3a37);--plane:light-dark(#efefeb,#252523);--hol:light-dark(#d8d8d4,#3b3b38);--yel:#ffe600;--red:light-dark(#c8321e,#ff6a52);--ok:light-dark(#1d6b3a,#6fd39a);--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+.kick{font-size:14px;color:var(--mute);margin:0 0 10px}
+.kick b{color:var(--ink)}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.status{display:inline-block;margin-top:14px;border:1px solid var(--ink);padding:3px 8px;font-size:14px;font-weight:700}
+code,.m{font-family:var(--mono);font-size:.88em}
+/* sections */
+section.s{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 24px;border-top:1px solid var(--line);padding-top:28px;margin-top:8px}
+.no{font-family:var(--mono);font-size:14px;color:var(--mute);padding-top:6px}
+h2{font-weight:500;font-size:28px;letter-spacing:-.01em;line-height:1.15;margin:0 0 12px}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:6px}
+.three h3{margin-top:0}
+.three p{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.m,td .m{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+pre{margin:0 0 14px;background:var(--plane);border:1px solid var(--line);padding:12px 14px;font:13px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+pre.log b{background:var(--yel);color:#111;font-weight:600}
+ol.run{margin:0;padding-left:1.4em;max-width:72ch}
+ol.run li{margin-bottom:8px}
+details{margin:0 0 10px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+pre.code{max-height:620px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--mute)}
+table.kv td:first-child{width:15em;color:var(--mute)}
+/* configuration wiring */
+.wire{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 0;min-width:900px;margin:14px 0 6px}
+.wire .bc{grid-row:1/3;border:2px solid var(--ink);padding:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;margin-right:18px;position:relative}
+.wire .bc::after{content:"";position:absolute;right:-19px;top:25%;bottom:25%;width:18px;border:1px solid var(--ink);border-left:0}
+.wire small{font-size:13px;color:var(--mute)}
+.wire b{font-size:15px;font-weight:600}
+.wire .ln{display:grid;grid-template-columns:150px 22px repeat(3,minmax(0,1fr) 22px);align-items:center}
+.wire .ln>.ob:last-child{grid-column:span 2}
+.wire .ev{font-size:13px;font-weight:700;padding:0 8px 0 14px}
+.wire .ob{border:1px solid var(--line);background:var(--plane);padding:8px 10px;display:flex;flex-direction:column;gap:1px}
+.wire .ob.sc{border-color:var(--ink);background:var(--bg)}
+.wire .ar{height:1px;background:var(--ink);position:relative}
+.wire .ar::after{content:"";position:absolute;right:0;top:-4px;border:4.5px solid transparent;border-left:7px solid var(--ink);border-right:0}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media(max-width:860px){.three,.say{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:600px){section.s{grid-template-columns:minmax(0,1fr)}.no{padding:0 0 4px}h2{font-size:24px}
+  .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
+  table.kv td:first-child{width:100%}
+  .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
+a{color:var(--ink);text-underline-offset:2px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px;margin-top:26px;border-top:2px solid var(--ink)}
+.figs div{padding-top:10px;font-size:14px;color:var(--mute)}
+.figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}
+.figs .x b{color:var(--red)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.line{display:grid;grid-template-columns:repeat(8,minmax(118px,1fr));min-width:980px;margin-top:30px;border-top:2px solid var(--ink)}
+.st{border-left:1px solid var(--line);padding:10px 10px 14px;font-size:13.5px;position:relative}
+.st:first-child{border-left:0;padding-left:0}
+.st .d{display:block;font-weight:700;font-size:15px}
+.st .w{color:var(--mute);display:block;margin-bottom:6px}
+.st.now{background:var(--plane)}
+.st.hol{background:repeating-linear-gradient(135deg,var(--hol) 0 6px,transparent 6px 12px)}
+.st p{margin:6px 0 0;font-size:13.5px}
+.chip{display:inline-block;padding:3px 6px;font-size:13px;font-weight:700;line-height:1.2}
+.chip.y{background:var(--yel);color:#111}
+.chip.x{background:var(--red);color:#fff}
+.chip.ok{border:1px solid var(--ok);color:var(--ok)}
+.chip.o{border:1px solid var(--ink)}
+.chip.ghost{border:1px dashed var(--mute);color:var(--mute);font-weight:400}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.verdict{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:6px}
+.verdict>div{border-top:4px solid var(--ink);padding-top:10px}
+.verdict .no-go{border-top-color:var(--red)}
+.verdict .go{border-top-color:var(--ok)}
+.verdict h3{margin-top:0}
+.verdict p{margin:0 0 10px}
+@media(max-width:860px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}.verdict{grid-template-columns:minmax(0,1fr)}}
+
+
+
+.order{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:2px solid var(--ink);margin-top:24px}
+.order div{border-left:1px solid var(--line);padding:10px 12px 4px;font-size:14px}
+.order div:first-child{border-left:0;padding-left:0}
+.order b{display:block;font-size:15px}
+.order span{color:var(--mute)}
+.pick{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:28px;border-top:2px solid var(--ink);padding-top:16px;margin-top:6px}
+.runs{list-style:none;margin:0;padding:0}
+.runs button{display:block;width:100%;text-align:left;font:15px/1.3 "Hanken Grotesk",system-ui,sans-serif;background:var(--bg);color:var(--ink);border:0;border-bottom:1px solid var(--line);padding:10px 8px 10px 0;cursor:pointer}
+.runs button small{display:block;color:var(--mute);font-size:13px;margin-top:2px}
+.runs button[aria-pressed=true]{font-weight:700;border-bottom:2px solid var(--ink);background:linear-gradient(90deg,var(--yel) 0 6px,transparent 6px);padding-left:14px}
+.runs button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.sheet h3{margin:0 0 4px;font-size:20px;font-weight:500}
+.sheet .why{color:var(--mute);margin:0 0 12px}
+.sheet table td.v{font-family:var(--mono);font-size:13.5px}
+.sheet td.v mark{background:var(--yel);color:#111;padding:0 3px}
+.sheet td.v .bl{color:var(--mute)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:14px}
+.two h4{margin-top:0}
+.two ul{margin:0;padding-left:1.2em}
+.two li{margin-bottom:4px}
+.warnbox{border-left:4px solid var(--red);padding:6px 12px;margin:12px 0 0;font-size:15px}
+@media(max-width:900px){.pick,.two{grid-template-columns:minmax(0,1fr)}.order{grid-template-columns:minmax(0,1fr)}.order div{border-left:0;border-top:1px solid var(--line);padding-left:0}}
+
+/* ADW-302 side flow (shared by the five pages) */
+.adwnav{position:fixed;top:0;bottom:0;left:0;width:248px;border-right:1px solid var(--line);background:var(--bg);padding:calc(28px + env(safe-area-inset-top,0px)) 18px 24px max(20px,env(safe-area-inset-left,0px));overflow-y:auto;z-index:20}
+.adwnav .t{font-size:13px;color:var(--mute);margin:0;line-height:1.35}
+.adwnav .t b{color:var(--ink);font-size:15px;display:block}
+.adwnav ol{list-style:none;margin:20px 0 0;padding:0;position:relative}
+.adwnav>ol::before{content:"";position:absolute;left:12px;top:14px;bottom:30px;width:2px;background:var(--line)}
+.adwnav>ol>li{position:relative;padding:0 0 20px 38px}
+.adwnav>ol>li>a{display:block;text-decoration:none;font-weight:500;line-height:1.25;color:var(--ink)}
+.adwnav>ol>li>a:hover{text-decoration:underline}
+.adwnav .n{position:absolute;left:0;top:-3px;width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);background:var(--bg);font:600 12px/22px var(--mono);text-align:center;color:var(--ink)}
+.adwnav li[aria-current] .n{background:var(--yel);color:#111;border-color:#111}
+.adwnav li[aria-current]>a{font-weight:700}
+.adwnav small{display:block;color:var(--mute);font-size:13px;margin-top:2px;font-weight:400}
+.adwnav .sub{margin:10px 0 0;padding:0;border-left:2px solid var(--ink)}
+.adwnav .sub a{display:block;padding:4px 0 4px 10px;font-size:13.5px;color:var(--mute);text-decoration:none;line-height:1.3}
+.adwnav .sub a:hover{color:var(--ink)}
+.adwnav .sub a.on{color:var(--ink);font-weight:700;margin-left:-2px;border-left:2px solid var(--yel);padding-left:10px}
+.adwnav a:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+body{padding-left:248px}
+@media(max-width:1099px){
+  body{padding-left:0}
+  body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:21}
+  .adwnav{position:sticky;top:env(safe-area-inset-top,0px);bottom:auto;width:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px max(5vw,16px,env(safe-area-inset-right,0px)) 10px max(5vw,16px,env(safe-area-inset-left,0px));overflow-x:auto;display:flex;align-items:center;gap:18px}
+  .adwnav .t,.adwnav small,.adwnav .sub{display:none}
+  .adwnav ol{display:flex;margin:0;gap:4px}
+  .adwnav>ol::before{left:13px;right:13px;top:12px;bottom:auto;width:auto;height:2px}
+  .adwnav>ol>li{padding:0 16px 0 32px;white-space:nowrap;flex:none}
+  .adwnav>ol>li>a{font-size:14px;line-height:20px}
+  .adwnav .n{top:-3px}
+}
+@media print{.adwnav{display:none}body{padding-left:0}}
+</style>
+</head>
+<body>
+<!--adwnav--><nav class="adwnav" aria-label="ADW-302 documentation"><p class="t"><b>ADW-302</b>DELCO · waive LPC on Z3 bills due 2026-12-15</p><ol><li><span class="n">1</span><a href="../../adw-302-lpc-waiver-impact.html">Impact analysis<small>What the waiver changes</small></a></li><li><span class="n">2</span><a href="../../adw-302-lpc-waiver-impact/impact-report/">Impact report<small>Numbers by cycle, forecast</small></a></li><li><span class="n">3</span><a href="../../adw-302-lpc-waiver-impact/batch-design/">Batch design and development<small>How CMRMLPCT now works</small></a></li><li><span class="n">4</span><a href="../../adw-302-lpc-waiver-impact/testing/">Testing<small>Test plan and checks</small></a></li><li aria-current="page"><span class="n">5</span><a href="../../adw-302-lpc-waiver-impact/batch-manual/">Batch manual<small>How to run it</small></a><div class="sub" id="adwSub"></div></li></ol></nav><!--/adwnav-->
+<section class="band"><div class="wrap">
+  <p class="kick"><b>DELCO</b> · ADW-302 · batch manual · CMRMLPCT</p>
+  <h1>Preview, test on one account, cancel, and undo if needed</h1>
+  <p class="lede">CMRMLPCT always starts in REPORT, which changes nothing. Run it for the whole cycle to see what it would cancel, try UPDATE on one account, then run UPDATE for all. ROLLBACK re-creates what an UPDATE run cancelled.</p>
+  <div class="order">
+    <div><b>1 · REPORT</b><span>whole cycle; compare with the expected count</span></div>
+    <div><b>2 · UPDATE</b><span>one account; check it</span></div>
+    <div><b>3 · UPDATE</b><span>whole cycle; note the run date</span></div>
+    <div><b>4 · REPORT</b><span>whole cycle; expect no lines</span></div>
+    <div><b>Deadline</b><span>before LATEPYMT Fri 2027-01-22 and the Z3 window Mon 2027-01-25</span></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+
+<section class="s"><div class="no">01</div><div>
+<h2>Pick a run, get the parameters</h2>
+<p>Yellow values are the ones you type. Leave the other parameters blank. <code>&lt;acctId&gt;</code>, <code>&lt;billId&gt;</code> and <code>&lt;run date&gt;</code> are yours to fill in.</p>
+<div class="pick">
+  <ul class="runs" id="runs"></ul>
+  <div class="sheet" id="sheet" aria-live="polite"></div>
+</div>
+</div></section>
+
+<section class="s"><div class="no">02</div><div>
+<h2>Submitting the batch</h2>
+<ol class="run">
+<li>Open <b>Batch Job Submission</b> and add a new request. Batch Control: <code>CMRMLPCT</code>.</li>
+<li>Thread Count: 1 for an acctId or billId run; up to 4 for the whole cycle (the select splits accounts by id range, THDS).</li>
+<li>Fill the parameters from the run picker. Dates are <code>YYYY-MM-DD</code>. Clear any value left from an earlier run, especially <code>acctId</code>, <code>billId</code> and <code>cancelledOnDate</code>.</li>
+<li>Submit. Follow it in <b>Batch Run Tree</b> for CMRMLPCT; the run number is in the run tree.</li>
+<li>Open the thread logs and search for <code>CMRMLPCT</code>. Count the lines by marker (section 04) and compare with the check query of the run.</li>
+</ol>
+</div></section>
+
+<section class="s"><div class="no">03</div><div>
+<h2>Parameters</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Seq</th><th>Name</th><th>Required</th><th>Value for ADW-302</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td data-l="Seq">10</td><td data-l="Name" class="m">billCycleCode</td><td data-l="Required">Yes</td><td data-l="Value" class="m">Z3</td><td data-l="Meaning">Cycle of the bills whose accounts are selected</td></tr>
+<tr><td data-l="Seq">20</td><td data-l="Name" class="m">windowStartDate</td><td data-l="Required">Yes</td><td data-l="Value" class="m">2026-11-23</td><td data-l="Meaning">Window start of those bills (the bills due 2026-12-15)</td></tr>
+<tr><td data-l="Seq">30</td><td data-l="Name" class="m">lateFeeCanReason</td><td data-l="Required">Yes</td><td data-l="Value" class="m">OFER</td><td data-l="Meaning">Cancel reason UPDATE writes; ROLLBACK only picks LPCs cancelled with it. Use the same value for UPDATE and ROLLBACK</td></tr>
+<tr><td data-l="Seq">40</td><td data-l="Name" class="m">lpcCreDate</td><td data-l="Required">Yes</td><td data-l="Value" class="m">2026-12-18</td><td data-l="Meaning">Creation date of the LPCs to cancel or reinstate; amounts above zero only</td></tr>
+<tr><td data-l="Seq">50</td><td data-l="Name" class="m">commitMode</td><td data-l="Required">No</td><td data-l="Value" class="m">REPORT</td><td data-l="Meaning">REPORT (default) logs only, UPDATE cancels, ROLLBACK re-creates. A typo runs REPORT with a WARNING</td></tr>
+<tr><td data-l="Seq">60</td><td data-l="Name" class="m">acctId</td><td data-l="Required">No</td><td data-l="Value" class="m">blank</td><td data-l="Meaning">One account only</td></tr>
+<tr><td data-l="Seq">70</td><td data-l="Name" class="m">billId</td><td data-l="Required">No</td><td data-l="Value" class="m">blank</td><td data-l="Meaning">One bill. The account's Z3 2026-11-23 bill: every 12-18 LPC of the account. Another bill of the account: only the LPCs billed on it</td></tr>
+<tr><td data-l="Seq">80</td><td data-l="Name" class="m">cancelledOnDate</td><td data-l="Required">ROLLBACK</td><td data-l="Value" class="m">blank</td><td data-l="Meaning">The day the UPDATE ran. Required for ROLLBACK; with REPORT it previews ROLLBACK</td></tr>
+<tr><td data-l="Seq">900–920</td><td data-l="Name" class="m">DIST-THD-POOL, emailMode, MAX-ERRORS</td><td data-l="Required">No</td><td data-l="Value" class="m">blank</td><td data-l="Meaning">Standard; unchanged</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="s"><div class="no">04</div><div>
+<h2>Reading the log</h2>
+<pre class="log">CMRMLPCT &lt;MODE&gt; &lt;MARKER&gt; acct &lt;id&gt; sa &lt;id&gt; adj &lt;id&gt; amt &lt;amount&gt; bill &lt;id | unbilled&gt; [reason &lt;code&gt;] [new &lt;adj id&gt;]</pre>
+<div class="scroll"><table class="stack">
+<thead><tr><th>Marker</th><th>Mode</th><th>Means</th></tr></thead>
+<tbody>
+<tr><td data-l="Marker" class="m">WOULD-CANCEL</td><td data-l="Mode">REPORT</td><td data-l="Means">UPDATE would cancel this LPC. Nothing changed</td></tr>
+<tr><td data-l="Marker" class="m">CANCELLED</td><td data-l="Mode">UPDATE</td><td data-l="Means">LPC cancelled with the reason shown; a cancel FT dated today goes on the next bill</td></tr>
+<tr><td data-l="Marker" class="m">WOULD-REINSTATE</td><td data-l="Mode">REPORT + cancelledOnDate</td><td data-l="Means">ROLLBACK would re-create this LPC. Nothing changed</td></tr>
+<tr><td data-l="Marker" class="m">REINSTATED</td><td data-l="Mode">ROLLBACK</td><td data-l="Means">New frozen LPC created, id after <code>new</code>, with the link comment</td></tr>
+<tr><td data-l="Marker" class="m">SKIP-ALREADY-REINSTATED</td><td data-l="Mode">ROLLBACK, preview</td><td data-l="Means">This LPC was already re-created by an earlier ROLLBACK; skipped</td></tr>
+<tr><td data-l="Marker" class="m">SKIP-BILL</td><td data-l="Mode">any, with billId</td><td data-l="Means">billId is not on the selected account; nothing done</td></tr>
+<tr><td data-l="Marker" class="m">WARNING</td><td data-l="Mode">typo in commitMode</td><td data-l="Means">The value was not REPORT, UPDATE or ROLLBACK; the run was a REPORT</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="s"><div class="no">05</div><div>
+<h2>When something goes wrong</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>You see</th><th>Cause</th><th>Do</th></tr></thead>
+<tbody>
+<tr><td data-l="You see">Error 11001/1314 lpcCreDate</td><td data-l="Cause">lpcCreDate left blank</td><td data-l="Do">Enter 2026-12-18 and resubmit; nothing was changed</td></tr>
+<tr><td data-l="You see">Error 11001/1312</td><td data-l="Cause">A date not in YYYY-MM-DD form</td><td data-l="Do">Retype the date as 2026-12-18</td></tr>
+<tr><td data-l="You see">Error 11001/1314 cancelledOnDate</td><td data-l="Cause">ROLLBACK without the UPDATE run date</td><td data-l="Do">Enter the day the UPDATE ran (Batch Run Tree, start date of that run)</td></tr>
+<tr><td data-l="You see">WARNING commitMode</td><td data-l="Cause">Typo such as UDPATE</td><td data-l="Do">Nothing was changed; fix the value and resubmit</td></tr>
+<tr><td data-l="You see">No CMRMLPCT lines</td><td data-l="Cause">Nothing qualifies: already cancelled, wrong window, a billId whose account has no Z3 2026-11-23 bill, or a leftover acctId</td><td data-l="Do">Check the parameters; run the check query of the run</td></tr>
+<tr><td data-l="You see">Fewer WOULD-CANCEL lines than expected</td><td data-l="Cause">Staff cancelled more LPCs by hand since the expected figure was taken</td><td data-l="Do">Rerun the check query now and compare with that</td></tr>
+<tr><td data-l="You see">Errors on some accounts in UPDATE</td><td data-l="Cause">The cancel was refused for that LPC (message in the run tree)</td><td data-l="Do">The other accounts are done; fix the cause and rerun UPDATE with acctId: cancelled LPCs are not picked again</td></tr>
+</tbody></table></div>
+</div></section>
+
+<section class="s"><div class="no">06</div><div>
+<h2>Undo</h2>
+<div class="three">
+<div><h3>Put the LPCs back</h3><p>Preview: REPORT with the same billCycleCode, windowStartDate, lateFeeCanReason, lpcCreDate and the UPDATE run date as cancelledOnDate. Then the same with commitMode ROLLBACK. Running it again is safe.</p></div>
+<div><h3>Restore the 2024 batch</h3><p>Import the rollback bundle kept with the ADW-302 workspace files. Do this after any ROLLBACK run: the 2024 code has no ROLLBACK and, run again, would cancel every LPC since 2025-11-28.</p></div>
+<div><h3>Leave alone</h3><p>LPCs that staff cancelled one at a time (CTYR, MSCR) are never touched by ROLLBACK, and earlier or negative LPCs are never touched by UPDATE.</p></div>
+</div>
+<p class="warnbox">Never run the 2024 version of CMRMLPCT for Z3 / 2026-11-23: it would cancel 18,763 LPCs ($59,112.11), about ten times the 12-18 charges.</p>
+</div></section>
+
+<footer>DELCO · ADW-302 · batch manual · expected figures from production, read-only, 2026-12-31</footer>
+</div></section>
+
+<script>
+(function(){
+var BASE={billCycleCode:'Z3',windowStartDate:'2026-11-23',lateFeeCanReason:'OFER',lpcCreDate:'2026-12-18'};
+var ORDER=['billCycleCode','windowStartDate','lateFeeCanReason','lpcCreDate','commitMode','acctId','billId','cancelledOnDate'];
+var R=[
+ {k:'preview',t:'Preview the whole cycle',s:'REPORT · step 1',set:{commitMode:'REPORT'},why:'Lists every LPC UPDATE would cancel. Changes nothing; safe at any time.',thr:'up to 4',
+  exp:['WOULD-CANCEL lines: 1,861 on 1,791 accounts, $5,123.42 (2026-12-31; fewer if staff cancelled more)','No other markers'],
+  chk:['Run the check query below just before; the line count must equal its row count','No adjustment changes status'],q:'q1'},
+ {k:'acct-report',t:'Preview one account',s:'REPORT · acctId',set:{commitMode:'REPORT',acctId:'<acctId>'},why:'Shows what UPDATE would do on one account before you try it.',thr:'1',
+  exp:['WOULD-CANCEL lines for that account only (usually 1 or 2)'],chk:['Compare with the LPC list of the account'],q:'q3'},
+ {k:'bill-report',t:'Preview one bill',s:'REPORT · billId',set:{commitMode:'REPORT',billId:'<billId>'},why:'The account\'s Z3 2026-11-23 bill lists every 12-18 LPC of the account; the 12-21 bill that carries the LPC lists only the LPCs billed on it.',thr:'1',
+  exp:['WOULD-CANCEL lines for the bill\'s account','SKIP-BILL if the bill is not on a selected account; no lines if its account has no Z3 2026-11-23 bill'],chk:['Compare with the LPC list of the account (bill column)'],q:'q3'},
+ {k:'acct-update',t:'Cancel on one account',s:'UPDATE · acctId · step 2',set:{commitMode:'UPDATE',acctId:'<acctId>'},why:'Proves the cancel on one account before the full run.',thr:'1',
+  exp:['CANCELLED lines equal to the preview of the same account, reason OFER'],chk:['The 12-18 LPCs are status Canceled (60) with reason OFER','Earlier and negative LPCs are still Frozen (50)'],q:'q3'},
+ {k:'bill-update',t:'Cancel on one bill',s:'UPDATE · billId',set:{commitMode:'UPDATE',billId:'<billId>'},why:'Cancels only the LPCs of one bill (or of the account, with the window bill).',thr:'1',
+  exp:['CANCELLED lines equal to the preview of the same bill'],chk:['Only the LPCs of that bill changed'],q:'q3'},
+ {k:'update',t:'Cancel for the whole cycle',s:'UPDATE · step 3',set:{commitMode:'UPDATE'},why:'The ADW-302 waiver. Note the date you run it: it is the cancelledOnDate of any ROLLBACK.',thr:'up to 4',
+  exp:['CANCELLED lines = the preview count minus what step 2 already cancelled'],chk:['Afterwards the check query returns 0 rows','12-18 LPCs cancelled with OFER on the run date = CANCELLED lines'],q:'q1',warn:'Run the preview (step 1) the same day and compare first.'},
+ {k:'after',t:'Confirm nothing is left',s:'REPORT · step 4',set:{commitMode:'REPORT'},why:'Proves the full run finished.',thr:'up to 4',exp:['No WOULD-CANCEL lines'],chk:['Check query returns 0 rows'],q:'q1'},
+ {k:'rb-preview',t:'Preview the rollback',s:'REPORT · cancelledOnDate',set:{commitMode:'REPORT',cancelledOnDate:'<run date>'},why:'Lists the LPCs ROLLBACK would re-create, without creating them.',thr:'up to 4',
+  exp:['WOULD-REINSTATE lines = CANCELLED lines of the UPDATE run(s) on that date','SKIP-ALREADY-REINSTATED for LPCs already re-created'],chk:['Compare with the count of 12-18 LPCs cancelled with OFER on that date'],q:'q4'},
+ {k:'rb-acct',t:'Roll back one account',s:'ROLLBACK · acctId',set:{commitMode:'ROLLBACK',acctId:'<acctId>',cancelledOnDate:'<run date>'},why:'Re-creates the LPCs of one account, for a customer case or a test.',thr:'1',
+  exp:['REINSTATED lines with the new adjustment id'],chk:['New frozen LPC per line: same SA and amount, created 2026-12-18, comment "ADW-302 reinstates LPC adjustment <old id>"'],q:'q5'},
+ {k:'rb',t:'Roll back the whole cycle',s:'ROLLBACK',set:{commitMode:'ROLLBACK',cancelledOnDate:'<run date>'},why:'Undoes an UPDATE run. Safe to run again: re-created LPCs are skipped.',thr:'up to 4',
+  exp:['REINSTATED lines = the rollback preview','A second run: only SKIP-ALREADY-REINSTATED'],chk:['Reinstated LPCs count = cancelled count of that date'],q:'q5',warn:'Afterwards, import the rollback bundle if the batch should go back to its 2024 form.'}
+];
+var Q={
+ q1:"SELECT COUNT(*) LPCS, COUNT(DISTINCT SA.ACCT_ID) ACCTS, SUM(ADJ.ADJ_AMT) AMT\n  FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT\n WHERE ADJ.SA_ID = SA.SA_ID\n   AND FT.SA_ID = SA.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID AND FT.FT_TYPE_FLG = 'AD'\n   AND ADJ.ADJ_STATUS_FLG = '50' AND ADJ.ADJ_TYPE_CD = 'LPC'\n   AND ADJ.CRE_DT = DATE '2026-12-18' AND ADJ.ADJ_AMT > 0\n   AND SA.ACCT_ID IN (SELECT BILL.ACCT_ID FROM CI_BILL BILL\n                       WHERE BILL.BILL_CYC_CD = 'Z3' AND BILL.WIN_START_DT = DATE '2026-11-23'\n                         AND BILL.BILL_STAT_FLG = 'C')",
+ q3:"SELECT ADJ.ADJ_ID, ADJ.CRE_DT, ADJ.ADJ_AMT, ADJ.ADJ_STATUS_FLG, ADJ.CAN_RSN_CD, FT.BILL_ID\n  FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT\n WHERE ADJ.SA_ID = SA.SA_ID AND SA.ACCT_ID = :acctId AND ADJ.ADJ_TYPE_CD = 'LPC'\n   AND FT.SA_ID = ADJ.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID AND FT.FT_TYPE_FLG = 'AD'\n ORDER BY ADJ.CRE_DT, ADJ.ADJ_ID",
+ q4:"SELECT ADJ.CAN_RSN_CD, TRUNC(AX.CRE_DTTM) CANCEL_DAY, COUNT(*) N, SUM(ADJ.ADJ_AMT) AMT\n  FROM CI_ADJ ADJ, CI_FT AX\n WHERE AX.SIBLING_ID = ADJ.ADJ_ID AND AX.SA_ID = ADJ.SA_ID AND AX.FT_TYPE_FLG = 'AX'\n   AND ADJ.ADJ_STATUS_FLG = '60' AND ADJ.ADJ_TYPE_CD = 'LPC'\n   AND ADJ.CRE_DT = DATE '2026-12-18' AND ADJ.ADJ_AMT > 0\n GROUP BY ADJ.CAN_RSN_CD, TRUNC(AX.CRE_DTTM) ORDER BY 2, 1",
+ q5:"SELECT R.ADJ_ID, R.SA_ID, R.ADJ_AMT, R.CRE_DT, R.ADJ_STATUS_FLG, R.COMMENTS\n  FROM CI_ADJ R\n WHERE R.ADJ_TYPE_CD = 'LPC' AND R.COMMENTS LIKE 'ADW-302 reinstates LPC adjustment %'\n ORDER BY R.ADJ_ID"
+};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+var runs=document.getElementById('runs'),sheet=document.getElementById('sheet');
+runs.innerHTML=R.map(function(r){return '<li><button type="button" data-k="'+r.k+'" aria-pressed="false">'+esc(r.t)+'<small>'+esc(r.s)+'</small></button></li>';}).join('');
+function show(k,setHash){var r=R.filter(function(x){return x.k===k;})[0]||R[0];
+ [].forEach.call(runs.querySelectorAll('button'),function(b){b.setAttribute('aria-pressed',String(b.getAttribute('data-k')===r.k));});
+ var rows=ORDER.map(function(n){var v=r.set[n]!==undefined?r.set[n]:BASE[n];var typed=r.set[n]!==undefined;
+  return '<tr><td class="m">'+n+'</td><td class="v">'+(v===undefined?'<span class="bl">blank</span>':typed?'<mark>'+esc(v)+'</mark>':esc(v))+'</td></tr>';}).join('');
+ sheet.innerHTML='<h3>'+esc(r.t)+'</h3><p class="why">'+esc(r.why)+'</p>'+
+  '<div class="scroll"><table class="kv"><tbody><tr><td>Batch control</td><td class="v">CMRMLPCT</td></tr><tr><td>Thread count</td><td class="v">'+esc(r.thr)+'</td></tr>'+rows+'</tbody></table></div>'+
+  '<div class="two"><div><h4>Expect in the log</h4><ul>'+r.exp.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div><div><h4>Check after</h4><ul>'+r.chk.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div></div>'+
+  (r.warn?'<p class="warnbox">'+esc(r.warn)+'</p>':'')+
+  '<h4>Check query</h4><pre>'+esc(Q[r.q])+'</pre>';
+ if(setHash&&history.replaceState)history.replaceState(null,'','#run-'+r.k);}
+runs.addEventListener('click',function(e){var b=e.target.closest('button[data-k]');if(b)show(b.getAttribute('data-k'),true);});
+function fromHash(){var m=/^#run-([a-z-]+)$/.exec(location.hash);show(m?m[1]:'preview');}
+window.addEventListener('hashchange',function(){if(location.hash.indexOf('#run-')===0)fromHash();});fromHash();
+})();
+</script>
+<!--adwnav--><script>
+(function(){var box=document.getElementById('adwSub');if(!box)return;var secs=[].slice.call(document.querySelectorAll('section.s'));var links=[];
+secs.forEach(function(s,i){var h=s.querySelector('h2');var no=s.querySelector('.no');if(!h)return;if(!s.id)s.id='s'+((no&&no.textContent.trim())||String(i+1));var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent;box.appendChild(a);links.push([s,a]);});
+if(!('IntersectionObserver' in window)||!links.length)return;var vis={};var io=new IntersectionObserver(function(es){es.forEach(function(e){vis[e.target.id]=e.isIntersecting;});var on=null;links.forEach(function(p){if(!on&&vis[p[0].id])on=p[1];});links.forEach(function(p){p[1].classList.toggle('on',p[1]===on);});},{rootMargin:'-10% 0px -60% 0px'});links.forEach(function(p){io.observe(p[0]);});})();
+</script><!--/adwnav-->
+</body>
+</html>
