@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="ADW-302 impact report: the late payment charges CMRMLPCT would cancel for Z3 window 2026-11-23 today and after the query change, by bill cycle, month and SA type, with the balance forecast and a row list read from a local file.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>ADW-302 Impact Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an impact report for DELCO billing staff, read beside the ADW-302 impact check
+   IDEA a reconciliation sheet: every figure shown twice, as CMRMLPCT is today and after the query change, so the difference is the answer
+   PICTURE paired bars per bill cycle and per month: a black bar for today, a yellow bar for after the change
+   COLOUR white / black as on the ADW-302 page, safety yellow for the LPCs the change keeps, red for what today's script cancels in error
+   TYPE Hanken Grotesk 500 display + text, JetBrains Mono for IDs, SQL and script lines
+   LAYOUT title and the four paired figures, the bill cycle chart full width, then numbered sections; the row list last, loaded from a local file */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--mute:light-dark(#5d5d58,#a6a6a0);--line:light-dark(#d8d8d4,#3a3a37);--plane:light-dark(#efefeb,#252523);--hol:light-dark(#d8d8d4,#3b3b38);--yel:#ffe600;--red:light-dark(#c8321e,#ff6a52);--ok:light-dark(#1d6b3a,#6fd39a);--mono:"JetBrains Mono",ui-monospace,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.band+.band{padding-top:0}
+.wrap{max-width:1240px;margin:0 auto}
+.kick{font-size:14px;color:var(--mute);margin:0 0 10px}
+.kick b{color:var(--ink)}
+h1{font-weight:500;font-size:clamp(30px,4.2vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:24ch}
+.lede{font-size:17px;max-width:70ch;margin:0}
+.status{display:inline-block;margin-top:14px;border:1px solid var(--ink);padding:3px 8px;font-size:14px;font-weight:700}
+code,.m{font-family:var(--mono);font-size:.88em}
+/* sections */
+section.s{display:grid;grid-template-columns:56px minmax(0,1fr);gap:0 24px;border-top:1px solid var(--line);padding-top:28px;margin-top:8px}
+.no{font-family:var(--mono);font-size:14px;color:var(--mute);padding-top:6px}
+h2{font-weight:500;font-size:28px;letter-spacing:-.01em;line-height:1.15;margin:0 0 12px}
+h3{font-size:17px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:6px}
+.three h3{margin-top:0}
+.three p{margin:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;border-bottom:2px solid var(--ink)}
+td.m,td .m{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+pre{margin:0 0 14px;background:var(--plane);border:1px solid var(--line);padding:12px 14px;font:13px/1.5 var(--mono);overflow-x:auto;white-space:pre}
+pre.log b{background:var(--yel);color:#111;font-weight:600}
+ol.run{margin:0;padding-left:1.4em;max-width:72ch}
+ol.run li{margin-bottom:8px}
+details{margin:0 0 10px;border-top:1px solid var(--line);padding-top:8px}
+summary{cursor:pointer;font-weight:700;margin-bottom:8px}
+summary:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+pre.code{max-height:620px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--mute)}
+table.kv td:first-child{width:15em;color:var(--mute)}
+/* configuration wiring */
+.wire{display:grid;grid-template-columns:150px minmax(0,1fr);grid-template-rows:auto auto;gap:10px 0;min-width:900px;margin:14px 0 6px}
+.wire .bc{grid-row:1/3;border:2px solid var(--ink);padding:10px;display:flex;flex-direction:column;justify-content:center;gap:2px;margin-right:18px;position:relative}
+.wire .bc::after{content:"";position:absolute;right:-19px;top:25%;bottom:25%;width:18px;border:1px solid var(--ink);border-left:0}
+.wire small{font-size:13px;color:var(--mute)}
+.wire b{font-size:15px;font-weight:600}
+.wire .ln{display:grid;grid-template-columns:150px 22px repeat(3,minmax(0,1fr) 22px);align-items:center}
+.wire .ln>.ob:last-child{grid-column:span 2}
+.wire .ev{font-size:13px;font-weight:700;padding:0 8px 0 14px}
+.wire .ob{border:1px solid var(--line);background:var(--plane);padding:8px 10px;display:flex;flex-direction:column;gap:1px}
+.wire .ob.sc{border-color:var(--ink);background:var(--bg)}
+.wire .ar{height:1px;background:var(--ink);position:relative}
+.wire .ar::after{content:"";position:absolute;right:0;top:-4px;border:4.5px solid transparent;border-left:7px solid var(--ink);border-right:0}
+footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:var(--mute)}
+@media(max-width:860px){.three,.say{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:600px){section.s{grid-template-columns:minmax(0,1fr)}.no{padding:0 0 4px}h2{font-size:24px}
+  .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
+  table.kv td:first-child{width:100%}
+  .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
+a{color:var(--ink);text-underline-offset:2px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px;margin-top:26px;border-top:2px solid var(--ink)}
+.figs div{padding-top:10px;font-size:14px;color:var(--mute)}
+.figs b{display:block;font-size:clamp(24px,2.8vw,34px);font-weight:500;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}
+.figs .x b{color:var(--red)}
+.figs small{display:block;margin-top:2px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin:8px 0 6px}
+.key i{display:inline-block;width:14px;height:10px;margin-right:6px;vertical-align:0;border-radius:0 3px 3px 0}
+.k-now{background:var(--ink)}.k-aft{background:var(--yel)}
+.pairs{display:flex;flex-direction:column;gap:12px;margin:10px 0 6px}
+.pair{display:grid;grid-template-columns:minmax(6.5em,max-content) minmax(0,1fr);gap:4px 14px;align-items:center}
+.pair .lab{font-family:var(--mono);font-size:13.5px;grid-row:span 2}
+.pair .row{display:grid;grid-template-columns:minmax(40px,1fr) minmax(11em,max-content);gap:10px;align-items:center}
+.pair .trk{height:12px;position:relative}
+.pair .fill{position:absolute;left:0;top:0;bottom:0;min-width:2px;border-radius:0 4px 4px 0}
+.pair .now .fill{background:var(--ink)}
+.pair .aft .fill{background:var(--yel)}
+.pair .val{font-size:13.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pair .aft .val{color:var(--mute)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+.drop{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;border:2px dashed var(--line);padding:18px;margin:6px 0 12px}
+.drop.over{border-color:var(--ink);background:var(--plane)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.btn,button{font:inherit;font-size:15px;min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;border-radius:2px;display:inline-flex;align-items:center}
+.btn:hover,button:hover{background:var(--plane)}
+.drop input:focus-visible+.btn,button:focus-visible,select:focus-visible,input[type=search]:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.hint{color:var(--mute);font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:end;margin:6px 0 12px}
+.filters label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
+.filters select,.filters input{font:inherit;font-size:15px;min-height:40px;padding:0 8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.tally{display:flex;flex-wrap:wrap;gap:6px 22px;margin:4px 0 12px}
+.tally div{font-size:14px;color:var(--mute)}
+.tally b{display:block;font-size:24px;font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
+table.rows{font-size:13.5px}
+table.rows td{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
+.pager{display:flex;gap:10px;align-items:center;margin-top:10px;font-size:14px;color:var(--mute)}
+.yes{background:var(--yel);color:#111;padding:1px 5px;font-weight:600}
+.diff .m{font-size:12.5px}
+pre .rm{color:var(--mute)}
+pre .ad{background:light-dark(#fff6a8,#3d3a10)}
+@media(max-width:860px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}.cols{grid-template-columns:minmax(0,1fr);gap:18px}}
+@media(max-width:560px){.pair{grid-template-columns:minmax(0,1fr)}.pair .lab{grid-row:auto}.pair .row{grid-template-columns:minmax(30px,1fr) max-content}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <p class="kick"><b>DELCO</b> · ADW-302 · <a href="../../adw-302-lpc-waiver-impact.html">← impact check</a> · impact report · figures as of 2026-12-30 18:53 database time</p>
+  <h1>CMRMLPCT would cancel 18,763 LPCs today; with the query change, 1,861</h1>
+  <p class="lede">The same run, Z3 window 2026-11-23, counted two ways: as the process script is today, and with the cancellation limited to the LPCs created on 2026-12-18. Only counts and amounts are on this page; the row list in section 06 is read from a file on your computer.</p>
+  <div class="figs">
+    <div><b>18,763</b>LPCs cancelled today<small>5,505 accounts · $59,112.11</small></div>
+    <div><b>1,861</b>after the query change<small>1,791 accounts · $5,123.42</small></div>
+    <div class="x"><b>16,902</b>cancelled in error today<small>5,255 accounts · $53,988.69</small></div>
+    <div><b>22,414</b>bills the batch selects<small>Z3, window 2026-11-23, due 2026-12-15</small></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+
+<section class="s"><div class="no">01</div><div>
+  <h2>Today against after the change</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Measure</th><th class="n">CMRMLPCT today</th><th class="n">After the change</th><th class="n">Difference</th></tr></thead>
+    <tbody id="cmp"></tbody>
+  </table></div>
+  <p class="note">The batch selects 22,414 accounts with a complete Z3 bill in window 2026-11-23; 5,505 of them hold a frozen LPC since 2025-11-28. Amounts are the adjustment amounts, so the difference column is what today's script would credit by mistake.</p>
+</div></section>
+
+<section class="s"><div class="no">02</div><div>
+  <h2>By bill cycle</h2>
+  <p>The account's bill cycle today. The batch selects through the Z3 bill of window 2026-11-23, so a few accounts that have since moved to another cycle are included; their credit is printed on that cycle's next bill.</p>
+  <div class="key"><span><i class="k-now"></i>CMRMLPCT today</span><span><i class="k-aft"></i>after the change</span></div>
+  <div class="pairs" id="cyc"></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Bill cycle</th><th class="n">LPCs today</th><th class="n">Accounts</th><th class="n">Amount</th><th class="n">LPCs after</th><th class="n">Accounts</th><th class="n">Amount</th><th>Next bill window</th></tr></thead>
+    <tbody id="cycT"></tbody>
+  </table></div>
+</div></section>
+
+<section class="s"><div class="no">03</div><div>
+  <h2>By month the LPC was created</h2>
+  <p>Today's script reaches back to December 2025, about 1,300 to 1,700 LPCs a month. After the change only the 2026-12-18 LPCs remain; the other December rows are 5 earlier LPCs, 4 of them negative.</p>
+  <div class="key"><span><i class="k-now"></i>CMRMLPCT today</span><span><i class="k-aft"></i>after the change</span></div>
+  <div class="pairs" id="mon"></div>
+</div></section>
+
+<section class="s"><div class="no">04</div><div>
+  <h2>By SA type</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>SA type</th><th class="n">LPCs today</th><th class="n">Amount</th><th class="n">LPCs after</th><th class="n">Amount</th></tr></thead>
+    <tbody id="sat"></tbody>
+  </table></div>
+</div></section>
+
+<section class="s"><div class="no">05</div><div>
+  <h2>Forecast if the query is changed and the batch runs</h2>
+  <div class="cols">
+    <div>
+      <h3>Cancelled</h3>
+      <table class="kv"><tbody>
+        <tr><td>LPCs</td><td>1,861 on 1,861 SAs, 1,791 accounts</td></tr>
+        <tr><td>Amount credited</td><td>$5,123.42</td></tr>
+        <tr><td>Already on the 12-23 bill</td><td>1,846, $5,045.63: the credit is printed on the next bill (Z3 window 2027-01-25 to 01-27)</td></tr>
+        <tr><td>Not billed yet</td><td>15, $77.79: charge and credit are swept onto the same next bill and net to zero</td></tr>
+        <tr><td>Left alone</td><td>16,902 earlier LPCs, $53,988.69, including 16 negative LPC credits (‑$51.10)</td></tr>
+      </tbody></table>
+    </div>
+    <div>
+      <h3>Balances of the 1,791 accounts</h3>
+      <table class="kv"><tbody>
+        <tr><td>Balance today</td><td>$169,330.15</td></tr>
+        <tr><td>Balance after</td><td>$164,206.73</td></tr>
+        <tr><td>Paid since 2026-12-23</td><td>655 accounts</td></tr>
+        <tr><td>Already zero or in credit</td><td>320 accounts: the credit grows by their LPC</td></tr>
+        <tr><td>Moved into credit</td><td>2 accounts</td></tr>
+        <tr><td>Credit after, those 322</td><td>‑$3,936.81 in total, carried to the next bill</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+  <p>The delinquency report runs as usual and reads the lower balances. LATEPYMT on Fri 2027-01-22 runs as usual for the bills of 2026-12-23; running the cancellation before then means it no longer sees the waived charge as unpaid.</p>
+
+  <h3>The query change in <span class="m">CmRmvLPCPrcT</span></h3>
+  <p>A new batch parameter <span class="m">lpcCreDate</span> on <span class="m">CMRMLPCT</span> (2026-12-18 for this run) limits the cancellation to the LPCs created that day, and negative LPCs are left alone. The select algorithm and its parameters do not change. Existing code stays in the step inside the change markers.</p>
+  <details open><summary>Step 2 (edit data)</summary>
+<pre>move "parm/hard/selectedFields/Field[name='ACCT_ID']/value" to $acctID;
+move "parm/hard/batchParms/BatchParm[name='lateFeeCanReason']/value" to $lateFeeCanReason;
+<span class="ad">//START- ADD- JBITIC - {{DATE}}
+move "parm/hard/batchParms/BatchParm[name='lpcCreDate']/value" to $lpcCreDate;
+//END- ADD- JBITIC - {{DATE}}</span>
+invokeGroovy 'retrieveLPCAdjustmentNotBilled';</pre></details>
+  <details open><summary>Step 3 (Groovy): the query and its binds</summary>
+<pre>void retrieveLPCAdjustmentNotBilled(){
+   Account acctId = new Account_Id(evalString('$acctID')).getEntity();
+   String cancelReason = evalString('$lateFeeCanReason');
+<span class="ad">   //START- ADD- JBITIC - {{DATE}}
+   String lpcCreDateParm = evalString('$lpcCreDate');
+   if (isEmptyOrNull(lpcCreDateParm)) {
+       addError(11001, 1314, 'lpcCreDate');
+   }
+   Date lpcCreDt = Date.fromIso(lpcCreDateParm.trim());
+   //END- ADD- JBITIC - {{DATE}}</span>
+
+    PreparedStatementQuery ps = createPreparedStatement(
+    '''
+        SELECT ADJ.ADJ_ID FROM CI_ADJ ADJ, CI_SA SA, CI_FT FT
+        WHERE ADJ.SA_ID = SA.SA_ID
+          AND SA.ACCT_ID = :acctId
+          AND FT.SA_ID = SA.SA_ID
+          AND FT.SIBLING_ID = ADJ.ADJ_ID
+          AND ADJ.ADJ_STATUS_FLG = '50'
+          AND ADJ.ADJ_TYPE_CD = 'LPC'
+<span class="rm">          //START - REMOVE- JBITIC - {{DATE}}
+          //AND ADJ.CRE_DT >= TO_DATE('11/28/2025', 'MM/DD/YYYY')
+          //END- REMOVE- JBITIC - {{DATE}}</span>
+<span class="ad">          AND ADJ.CRE_DT = :lpcCreDt
+          AND ADJ.ADJ_AMT > 0</span>
+    ''','Retrieve LPC Adjustment from Nov18')
+
+    ps.bindEntity("acctId", acctId);
+<span class="ad">    //START- ADD- JBITIC - {{DATE}}
+    ps.bindDate("lpcCreDt", lpcCreDt);
+    //END- ADD- JBITIC - {{DATE}}</span>
+    ...</pre></details>
+  <p class="note">The removed line is shown commented for the record; inside the SQL text block it must be taken out of the string, since SQL does not read <span class="m">//</span>. Add <span class="m">import com.splwg.base.api.datatypes.Date</span> to step 4. <span class="m">Date.fromIso(String)</span>, <span class="m">bindDate(String, Date)</span> and <span class="m">addError(int, int, Object...)</span> are the calls verified for CMLPCDT (ADW-293). The batch control needs the parameter <span class="m">lpcCreDate</span>. This change needs design approval before it runs in production.</p>
+</div></section>
+
+<section class="s"><div class="no">06</div><div>
+  <h2>Row list</h2>
+  <p>One row per LPC adjustment the run would reach: adjustment, account and SA IDs, SA type, bill cycle, the selected bill (due 2026-12-15), LPC date and amount, the bill that carries it, and whether the change keeps it in the cancellation. No names, addresses or contact details. Load <span class="m">ADW-302-impact-list.local.csv</span>, or the output of the row query in 07 saved as CSV.</p>
+  <div class="drop" id="drop">
+    <input type="file" id="file" accept=".csv,text/csv">
+    <label class="btn" for="file">Choose CSV</label>
+    <span class="hint">or drop it here. The file is read in this browser only and is not uploaded anywhere.</span>
+  </div>
+  <div id="list" hidden>
+    <div class="tally" id="tally"></div>
+    <div class="filters">
+      <label for="fGrp">Cancelled<select id="fGrp"><option value="">today (all rows)</option><option value="Y">after the change</option><option value="N">today only, not after the change</option></select></label>
+      <label for="fCyc">Bill cycle<select id="fCyc"><option value="">all</option></select></label>
+      <label for="fMon">LPC month<select id="fMon"><option value="">all</option></select></label>
+      <label for="fQ">Find an ID<input type="search" id="fQ" placeholder="account, SA, adjustment or bill"></label>
+      <button type="button" id="dl">Download these rows</button>
+    </div>
+    <div class="scroll"><table class="rows">
+      <thead><tr><th>Adjustment</th><th>Account</th><th>SA</th><th>SA type</th><th>Cycle</th><th>Selected bill</th><th>LPC date</th><th class="n">Amount</th><th>On bill</th><th>Bill date</th><th>Due</th><th>After change</th></tr></thead>
+      <tbody id="rowsT"></tbody>
+    </table></div>
+    <div class="pager"><button type="button" id="prev">Previous</button><span id="pg"></span><button type="button" id="next">Next</button></div>
+  </div>
+</div></section>
+
+<section class="s"><div class="no">07</div><div>
+  <h2>Queries</h2>
+  <p>Read-only. Rerun before any change: individual cancellations keep moving the counts.</p>
+  <details><summary>Row list: every frozen LPC CMRMLPCT reaches for Z3, window 2026-11-23</summary>
+<pre>WITH SEL AS (
+  SELECT BILL.ACCT_ID, MIN(BILL.BILL_ID) SEL_BILL_ID
+  FROM CI_BILL BILL
+  WHERE BILL.BILL_CYC_CD = 'Z3' AND BILL.WIN_START_DT = DATE '2026-11-23' AND BILL.BILL_STAT_FLG = 'C'
+  GROUP BY BILL.ACCT_ID)
+SELECT ADJ.ADJ_ID, SA.ACCT_ID, ADJ.SA_ID, TRIM(SA.SA_TYPE_CD) SA_TYPE, TRIM(A.BILL_CYC_CD) ACCT_CYC,
+       SEL.SEL_BILL_ID, TO_CHAR(ADJ.CRE_DT, 'YYYY-MM-DD') LPC_CRE_DT, ADJ.ADJ_AMT,
+       NVL(TRIM(FT.BILL_ID), '') SWEPT_BILL_ID, TO_CHAR(B.BILL_DT, 'YYYY-MM-DD') SWEPT_BILL_DT,
+       TO_CHAR(B.DUE_DT, 'YYYY-MM-DD') SWEPT_DUE_DT,
+       CASE WHEN ADJ.CRE_DT = DATE '2026-12-18' AND ADJ.ADJ_AMT &gt; 0 THEN 'Y' ELSE 'N' END AFTER_CHANGE
+FROM SEL
+JOIN CI_SA SA ON SA.ACCT_ID = SEL.ACCT_ID
+JOIN CI_ACCT A ON A.ACCT_ID = SA.ACCT_ID
+JOIN CI_ADJ ADJ ON ADJ.SA_ID = SA.SA_ID
+JOIN CI_FT FT ON FT.SA_ID = SA.SA_ID AND FT.SIBLING_ID = ADJ.ADJ_ID AND FT.FT_TYPE_FLG = 'AD'
+LEFT JOIN CI_BILL B ON B.BILL_ID = FT.BILL_ID
+WHERE ADJ.ADJ_STATUS_FLG = '50' AND ADJ.ADJ_TYPE_CD = 'LPC' AND ADJ.CRE_DT &gt;= DATE '2025-11-28'
+ORDER BY SA.ACCT_ID, ADJ.CRE_DT, ADJ.ADJ_ID</pre></details>
+  <details><summary>Forecast: balances and payments of the accounts the change credits</summary>
+<pre>WITH SEL AS (
+  SELECT DISTINCT BILL.ACCT_ID FROM CI_BILL BILL
+  WHERE BILL.BILL_CYC_CD = 'Z3' AND BILL.WIN_START_DT = DATE '2026-11-23' AND BILL.BILL_STAT_FLG = 'C'),
+CAN AS (
+  SELECT SA.ACCT_ID, SUM(ADJ.ADJ_AMT) LPC_AMT
+  FROM SEL
+  JOIN CI_SA SA ON SA.ACCT_ID = SEL.ACCT_ID
+  JOIN CI_ADJ ADJ ON ADJ.SA_ID = SA.SA_ID
+  WHERE ADJ.ADJ_STATUS_FLG = '50' AND ADJ.ADJ_TYPE_CD = 'LPC'
+    AND ADJ.CRE_DT = DATE '2026-12-18' AND ADJ.ADJ_AMT &gt; 0
+  GROUP BY SA.ACCT_ID),
+BAL AS (
+  SELECT C.ACCT_ID, C.LPC_AMT,
+         (SELECT NVL(SUM(F.CUR_AMT), 0) FROM CI_SA S2 JOIN CI_FT F ON F.SA_ID = S2.SA_ID
+           WHERE S2.ACCT_ID = C.ACCT_ID AND F.FREEZE_SW = 'Y') BAL_NOW,
+         (SELECT COUNT(*) FROM CI_PAY P JOIN CI_PAY_EVENT E ON E.PAY_EVENT_ID = P.PAY_EVENT_ID
+           WHERE P.ACCT_ID = C.ACCT_ID AND P.PAY_STATUS_FLG = '50' AND E.PAY_DT &gt;= DATE '2026-12-23') PAYS
+  FROM CAN C)
+SELECT COUNT(*) ACCTS, SUM(LPC_AMT) LPC_AMT,
+       SUM(CASE WHEN PAYS &gt; 0 THEN 1 ELSE 0 END) PAID_ACCTS,
+       SUM(CASE WHEN BAL_NOW &lt;= 0 THEN 1 ELSE 0 END) ALREADY_CREDIT,
+       SUM(CASE WHEN BAL_NOW &gt; 0 AND BAL_NOW - LPC_AMT &lt; 0 THEN 1 ELSE 0 END) TURN_CREDIT,
+       SUM(CASE WHEN BAL_NOW - LPC_AMT &lt; 0 THEN BAL_NOW - LPC_AMT ELSE 0 END) CREDIT_AMT_AFTER,
+       SUM(BAL_NOW) BAL_NOW, SUM(BAL_NOW - LPC_AMT) BAL_AFTER
+FROM BAL</pre></details>
+</div></section>
+
+<section class="s"><div class="no">M</div><div>
+  <h2>Method</h2>
+  <ul>
+    <li>Read-only SELECTs against DELCO production, 2026-12-30 18:53 database time. The row list was exported once and every figure on this page is counted from it, except the balances and payments, which come from the forecast query.</li>
+    <li>"After the change" applies the changed process query to the same selection: <span class="m">CRE_DT = 2026-12-18</span> and a positive amount.</li>
+    <li>Balance is the sum of the account's frozen financial transactions today. Payments counted are frozen payments dated on or after 2026-12-23.</li>
+    <li>The row file stays on the computer it was exported to; this page holds only totals.</li>
+  </ul>
+  <footer>DELCO · ADW-302 · impact report, 2026-12-30</footer>
+</div></section>
+
+</div></section>
+<script>
+(function () {
+  var A = {"current":{"lpcs":18763,"accounts":5505,"sas":5739,"amount":59112.11,"billed":18744,"notBilled":19,"negative":16,"negativeAmount":-51.1},"afterChange":{"lpcs":1861,"accounts":1791,"sas":1861,"amount":5123.42,"billed":1846,"notBilled":15,"negative":0,"negativeAmount":0},"notCancelledAfterChange":{"lpcs":16902,"accounts":5255,"sas":5471,"amount":53988.69,"billed":16898,"notBilled":4,"negative":16,"negativeAmount":-51.1},"byCycle":[{"key":"Z1","lpcs":14,"accounts":6,"sas":6,"amount":17.72,"billed":14,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"Z2","lpcs":27,"accounts":7,"sas":7,"amount":60.43,"billed":25,"notBilled":2,"negative":0,"negativeAmount":0},{"key":"Z3","lpcs":18690,"accounts":5480,"sas":5714,"amount":58962.51,"billed":18676,"notBilled":14,"negative":16,"negativeAmount":-51.1},{"key":"Z4","lpcs":32,"accounts":12,"sas":12,"amount":71.45,"billed":29,"notBilled":3,"negative":0,"negativeAmount":0}],"byCycleAfter":[{"key":"Z2","lpcs":2,"accounts":2,"sas":2,"amount":9.45,"billed":0,"notBilled":2,"negative":0,"negativeAmount":0},{"key":"Z3","lpcs":1856,"accounts":1786,"sas":1856,"amount":5105.05,"billed":1846,"notBilled":10,"negative":0,"negativeAmount":0},{"key":"Z4","lpcs":3,"accounts":3,"sas":3,"amount":8.92,"billed":0,"notBilled":3,"negative":0,"negativeAmount":0}],"byMonth":[{"key":"2025-12","lpcs":5,"accounts":5,"sas":5,"amount":9.22,"billed":5,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"2026-01","lpcs":1392,"accounts":1357,"sas":1392,"amount":3176.67,"billed":1392,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"2026-02","lpcs":1585,"accounts":1528,"sas":1585,"amount":4787.98,"billed":1585,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"2026-03","lpcs":1669,"accounts":1605,"sas":1668,"amount":4082.09,"billed":1669,"notBilled":0,"negative":1,"negativeAmount":-1.58},{"key":"2026-04","lpcs":1324,"accounts":1285,"sas":1324,"amount":3093.27,"billed":1324,"notBilled":0,"negative":1,"negativeAmount":-1.06},{"key":"2026-05","lpcs":1530,"accounts":1459,"sas":1529,"amount":4338.21,"billed":1530,"notBilled":0,"negative":1,"negativeAmount":-1.35},{"key":"2026-06","lpcs":1672,"accounts":1613,"sas":1671,"amount":4743.68,"billed":1672,"notBilled":0,"negative":2,"negativeAmount":-3.71},{"key":"2026-07","lpcs":1640,"accounts":1571,"sas":1635,"amount":5420.78,"billed":1640,"notBilled":0,"negative":5,"negativeAmount":-10.13},{"key":"2026-08","lpcs":1318,"accounts":1287,"sas":1318,"amount":4680.67,"billed":1318,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"2026-09","lpcs":1728,"accounts":1658,"sas":1727,"amount":7886.97,"billed":1728,"notBilled":0,"negative":1,"negativeAmount":-26.5},{"key":"2026-10","lpcs":1359,"accounts":1303,"sas":1358,"amount":4361.74,"billed":1359,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"2026-11","lpcs":1675,"accounts":1628,"sas":1675,"amount":7414.18,"billed":1675,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"2026-12","lpcs":1866,"accounts":1792,"sas":1862,"amount":5116.65,"billed":1847,"notBilled":19,"negative":5,"negativeAmount":-6.77}],"bySaType":[{"key":"SEWERFLT","lpcs":270,"accounts":84,"sas":84,"amount":1406.07,"billed":270,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"TAPDEFF","lpcs":32,"accounts":7,"sas":7,"amount":157.75,"billed":32,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-AGRI","lpcs":4,"accounts":2,"sas":2,"amount":244.58,"billed":4,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-CAMPG","lpcs":17,"accounts":4,"sas":4,"amount":2473.53,"billed":17,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-COM","lpcs":378,"accounts":146,"sas":163,"amount":4386.66,"billed":377,"notBilled":1,"negative":0,"negativeAmount":0},{"key":"W-CONDAP","lpcs":136,"accounts":17,"sas":39,"amount":3733.1,"billed":136,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-FIRELN","lpcs":113,"accounts":55,"sas":57,"amount":146.51,"billed":113,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-IND","lpcs":2,"accounts":1,"sas":1,"amount":23.36,"billed":2,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-IRR","lpcs":46,"accounts":23,"sas":24,"amount":246.91,"billed":46,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-RES","lpcs":17765,"accounts":5314,"sas":5358,"amount":46293.64,"billed":17747,"notBilled":18,"negative":16,"negativeAmount":-51.1}],"bySaTypeAfter":[{"key":"SEWERFLT","lpcs":29,"accounts":29,"sas":29,"amount":156.81,"billed":29,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"TAPDEFF","lpcs":5,"accounts":5,"sas":5,"amount":28.23,"billed":5,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-AGRI","lpcs":1,"accounts":1,"sas":1,"amount":90.79,"billed":1,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-CAMPG","lpcs":1,"accounts":1,"sas":1,"amount":256.36,"billed":1,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-COM","lpcs":42,"accounts":35,"sas":42,"amount":508,"billed":41,"notBilled":1,"negative":0,"negativeAmount":0},{"key":"W-CONDAP","lpcs":2,"accounts":2,"sas":2,"amount":21.68,"billed":2,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-FIRELN","lpcs":15,"accounts":15,"sas":15,"amount":19.9,"billed":15,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-IND","lpcs":1,"accounts":1,"sas":1,"amount":7.29,"billed":1,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-IRR","lpcs":8,"accounts":8,"sas":8,"amount":31.05,"billed":8,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"W-RES","lpcs":1757,"accounts":1745,"sas":1757,"amount":4003.31,"billed":1743,"notBilled":14,"negative":0,"negativeAmount":0}],"afterBySweptBill":[{"key":"2026-12-23 due 2027-01-19","lpcs":1846,"accounts":1776,"sas":1846,"amount":5045.63,"billed":1846,"notBilled":0,"negative":0,"negativeAmount":0},{"key":"not billed","lpcs":15,"accounts":15,"sas":15,"amount":77.79,"billed":0,"notBilled":15,"negative":0,"negativeAmount":0}],"selectedBills":5505};
+  var fmtN = function (n) { return Number(n).toLocaleString('en-US'); };
+  var fmtA = function (n) { return (n < 0 ? '‑$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+  var el = function (t, c, txt) { var e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+  function td(tr, txt, cls) { tr.appendChild(el('td', cls, txt)); }
+
+  // 01 comparison
+  var cmp = document.getElementById('cmp');
+  [['LPC adjustments', 'lpcs', fmtN], ['Accounts', 'accounts', fmtN], ['Service agreements', 'sas', fmtN], ['Amount', 'amount', fmtA],
+   ['Already billed', 'billed', fmtN], ['Not billed yet', 'notBilled', fmtN], ['Negative LPCs (credits)', 'negative', fmtN], ['Negative LPC amount', 'negativeAmount', fmtA]]
+  .forEach(function (m) {
+    var tr = el('tr'); td(tr, m[0]); td(tr, m[2](A.current[m[1]]), 'n'); td(tr, m[2](A.afterChange[m[1]]), 'n');
+    td(tr, m[2](Math.round((A.current[m[1]] - A.afterChange[m[1]]) * 100) / 100), 'n'); cmp.appendChild(tr);
+  });
+
+  function pairs(host, keys, now, aft, label) {
+    var max = Math.max.apply(null, keys.map(function (k) { return (now[k] || {}).lpcs || 0; }).concat([1]));
+    keys.forEach(function (k) {
+      var p = el('div', 'pair'); p.appendChild(el('div', 'lab', label ? label(k) : k));
+      [['now', now[k]], ['aft', aft[k]]].forEach(function (x) {
+        var v = x[1] || { lpcs: 0, amount: 0 };
+        var r = el('div', 'row ' + x[0]), trk = el('div', 'trk'), f = el('div', 'fill');
+        f.style.width = (v.lpcs / max * 100) + '%'; trk.appendChild(f); r.appendChild(trk);
+        r.appendChild(el('div', 'val', fmtN(v.lpcs) + ' LPCs · ' + fmtA(v.amount))); p.appendChild(r);
+      });
+      host.appendChild(p);
+    });
+  }
+  var by = function (list) { var m = {}; list.forEach(function (x) { m[x.key] = x; }); return m; };
+
+  // 02 cycles
+  var cN = by(A.byCycle), cA = by(A.byCycleAfter), cycles = A.byCycle.map(function (x) { return x.key; });
+  var nextWin = { Z1: '2027-01-11 to 01-13', Z2: '2027-01-18 to 01-20', Z3: '2027-01-25 to 01-27', Z4: '2027-01-04 to 01-06' };
+  pairs(document.getElementById('cyc'), cycles, cN, cA);
+  var ct = document.getElementById('cycT'), tot = [0, 0, 0, 0, 0, 0];
+  cycles.forEach(function (k) {
+    var n = cN[k], a = cA[k] || { lpcs: 0, accounts: 0, amount: 0 }, tr = el('tr');
+    td(tr, k, 'm'); td(tr, fmtN(n.lpcs), 'n'); td(tr, fmtN(n.accounts), 'n'); td(tr, fmtA(n.amount), 'n');
+    td(tr, fmtN(a.lpcs), 'n'); td(tr, fmtN(a.accounts), 'n'); td(tr, fmtA(a.amount), 'n'); td(tr, a.lpcs ? (nextWin[k] || '') : '');
+    ct.appendChild(tr);
+  });
+  var tr = el('tr', 'tot'); td(tr, 'Total'); td(tr, fmtN(A.current.lpcs), 'n'); td(tr, fmtN(A.current.accounts), 'n'); td(tr, fmtA(A.current.amount), 'n');
+  td(tr, fmtN(A.afterChange.lpcs), 'n'); td(tr, fmtN(A.afterChange.accounts), 'n'); td(tr, fmtA(A.afterChange.amount), 'n'); td(tr, ''); ct.appendChild(tr);
+
+  // 03 months (after the change only the 12-18 LPCs, all in 2026-12)
+  var mN = by(A.byMonth), mA = {}; mA['2026-12'] = A.afterChange;
+  pairs(document.getElementById('mon'), A.byMonth.map(function (x) { return x.key; }), mN, mA);
+
+  // 04 SA types
+  var sN = by(A.bySaType), sA = by(A.bySaTypeAfter), st = document.getElementById('sat');
+  A.bySaType.slice().sort(function (a, b) { return b.lpcs - a.lpcs; }).forEach(function (x) {
+    var a = sA[x.key] || { lpcs: 0, amount: 0 }, tr = el('tr');
+    td(tr, x.key, 'm'); td(tr, fmtN(x.lpcs), 'n'); td(tr, fmtA(x.amount), 'n'); td(tr, fmtN(a.lpcs), 'n'); td(tr, fmtA(a.amount), 'n'); st.appendChild(tr);
+  });
+
+  // 06 row list from a local CSV
+  var COLS = ['adj_id', 'acct_id', 'sa_id', 'sa_type', 'acct_cyc', 'sel_bill_id', 'lpc_cre_dt', 'adj_amt', 'swept_bill_id', 'swept_bill_dt', 'swept_due_dt', 'after_change'];
+  var rows = [], view = [], page = 0, PER = 100;
+  var $ = function (id) { return document.getElementById(id); };
+  function parse(text) {
+    var lines = text.replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
+    var head = lines.shift().split(',').map(function (h) { return h.trim().toLowerCase(); });
+    var idx = COLS.map(function (c) { return head.indexOf(c); });
+    if (idx.indexOf(-1) !== -1) throw new Error('The file needs the columns ' + COLS.join(', ') + '.');
+    return lines.map(function (l) { var v = l.split(','); var o = {}; COLS.forEach(function (c, i) { o[c] = (v[idx[i]] || '').trim(); }); return o; });
+  }
+  function fill(sel, vals) { vals.forEach(function (v) { var o = el('option', null, v); o.value = v; sel.appendChild(o); }); }
+  function load(file) {
+    var r = new FileReader();
+    r.onload = function () {
+      try { rows = parse(String(r.result)); } catch (e) { $('tally').textContent = e.message; $('list').hidden = false; return; }
+      var uniq = function (k) { return Array.from(new Set(rows.map(function (x) { return k(x); }))).sort(); };
+      $('fCyc').length = 1; $('fMon').length = 1;
+      fill($('fCyc'), uniq(function (x) { return x.acct_cyc; })); fill($('fMon'), uniq(function (x) { return x.lpc_cre_dt.slice(0, 7); }));
+      $('list').hidden = false; apply();
+    };
+    r.readAsText(file);
+  }
+  function apply() {
+    var g = $('fGrp').value, c = $('fCyc').value, m = $('fMon').value, q = $('fQ').value.trim();
+    view = rows.filter(function (x) {
+      return (!g || x.after_change === g) && (!c || x.acct_cyc === c) && (!m || x.lpc_cre_dt.slice(0, 7) === m) &&
+        (!q || [x.adj_id, x.acct_id, x.sa_id, x.sel_bill_id, x.swept_bill_id].some(function (v) { return v.indexOf(q) !== -1; }));
+    });
+    page = 0; tally(); draw();
+  }
+  function tally() {
+    var t = $('tally'); t.textContent = '';
+    var amt = view.reduce(function (s, x) { return s + Number(x.adj_amt); }, 0);
+    [[fmtN(view.length), 'LPCs'], [fmtN(new Set(view.map(function (x) { return x.acct_id; })).size), 'accounts'], [fmtA(Math.round(amt * 100) / 100), 'amount'],
+     [fmtN(view.filter(function (x) { return x.after_change === 'Y'; }).length), 'kept after the change']].forEach(function (p) {
+      var d = el('div'); d.appendChild(el('b', null, p[0])); d.appendChild(document.createTextNode(p[1])); t.appendChild(d);
+    });
+  }
+  function draw() {
+    var tb = $('rowsT'); tb.textContent = '';
+    view.slice(page * PER, page * PER + PER).forEach(function (x) {
+      var tr = el('tr');
+      ['adj_id', 'acct_id', 'sa_id', 'sa_type', 'acct_cyc', 'sel_bill_id', 'lpc_cre_dt'].forEach(function (k) { td(tr, x[k]); });
+      td(tr, fmtA(Number(x.adj_amt)), 'n'); td(tr, x.swept_bill_id || 'not billed'); td(tr, x.swept_bill_dt); td(tr, x.swept_due_dt);
+      var c = el('td'); if (x.after_change === 'Y') c.appendChild(el('span', 'yes', 'yes')); else c.textContent = 'no'; tr.appendChild(c);
+      tb.appendChild(tr);
+    });
+    var pages = Math.max(1, Math.ceil(view.length / PER));
+    $('pg').textContent = 'Page ' + (page + 1) + ' of ' + pages;
+    $('prev').disabled = page === 0; $('next').disabled = page >= pages - 1;
+  }
+  $('file').addEventListener('change', function () { if (this.files[0]) load(this.files[0]); });
+  var drop = $('drop');
+  ['dragenter', 'dragover'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (ev) { var f = ev.dataTransfer.files[0]; if (f) load(f); });
+  ['fGrp', 'fCyc', 'fMon'].forEach(function (id) { $(id).addEventListener('change', apply); });
+  $('fQ').addEventListener('input', apply);
+  $('prev').addEventListener('click', function () { if (page > 0) { page--; draw(); } });
+  $('next').addEventListener('click', function () { page++; draw(); });
+  $('dl').addEventListener('click', function () {
+    var csv = [COLS.join(',')].concat(view.map(function (x) { return COLS.map(function (c) { return x[c]; }).join(','); })).join('\n') + '\n';
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'adw-302-impact-rows.csv'; document.body.appendChild(a); a.click(); a.remove();
+  });
+})();
+</script>
+</body>
+</html>

@@ -72,6 +72,7 @@ footer{margin-top:40px;padding-top:14px;border-top:1px solid var(--line);font-si
   .stack thead{display:none}.stack tr,.stack td{display:block;width:100%}.stack tr{border-bottom:1px solid var(--line);padding:6px 0}.stack td{border:0;padding:3px 0}
   table.kv td:first-child{width:100%}
   .stack td::before{content:attr(data-l);display:block;font-size:12.5px;color:var(--mute);font-family:"Hanken Grotesk",system-ui,sans-serif}}
+a{color:var(--ink);text-underline-offset:2px}
 .figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 28px;margin-top:26px;border-top:2px solid var(--ink)}
 .figs div{padding-top:10px;font-size:14px;color:var(--mute)}
 .figs b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;color:var(--ink);line-height:1.1;font-variant-numeric:tabular-nums}
@@ -104,13 +105,13 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 </head>
 <body>
 <section class="band"><div class="wrap">
-  <p class="kick"><b>DELCO</b> · ADW-302 · waive late payment charges on bills due 2026-12-15 · production impact check</p>
+  <p class="kick"><b>DELCO</b> · ADW-302 · waive late payment charges on bills due 2026-12-15 · production impact check · <a href="adw-302-lpc-waiver-impact/impact-report/">impact report →</a></p>
   <h1>The LPCs are already charged and on the next bill; CMRMLPCT as configured would cancel ten times more</h1>
-  <p class="lede">LATEPYMT ran as usual on Friday 2026-12-18 and charged Z3. Z3's next bill, completed on 2026-12-23 and due 2027-01-19, already carries 1,850 of those charges. Pausing the batch is no longer possible. A CMRMLPCT run for Z3 window 2026-11-23 would cancel every frozen LPC since 2025-11-28 on the selected accounts, not just this week's.</p>
+  <p class="lede">LATEPYMT ran as usual on Friday 2026-12-18 and charged Z3. Z3's next bill, completed on 2026-12-23 and due 2027-01-19, already carries 1,847 of those charges. Pausing the batch is no longer possible. A CMRMLPCT run for Z3 window 2026-11-23 would cancel every frozen LPC since 2025-11-28 on the selected accounts, not just this week's.</p>
   <div class="figs">
     <div><b>22,414</b>Z3 bills due 2026-12-15 (window 2026-11-23)</div>
-    <div><b>1,864</b>LPCs from 12-18 still frozen on them, $5,128.37</div>
-    <div class="x"><b>18,768</b>LPCs CMRMLPCT would cancel, $59,120.55</div>
+    <div><b>1,861</b>LPCs from 12-18 still frozen on them, $5,123.42</div>
+    <div class="x"><b>18,763</b>LPCs CMRMLPCT would cancel, $59,112.11</div>
     <div><b>Fri 01-22</b>next Z3 LPC run, for the bills due 2027-01-19</div>
   </div>
 
@@ -118,9 +119,9 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
     <div class="line">
       <div class="st"><span class="d">Tue 12-15</span><span class="w">due date</span><span class="chip ghost">Z3 bills due</span><p>22,414 bills, LPC date Fri 12-18.</p></div>
       <div class="st"><span class="d">Fri 12-18</span><span class="w">09:30 LATEPYMT run 102</span><span class="chip y">LPC created</span><p>1,910 Z3 LPCs; every bill's LPC switch set to N. Last day a pause could have worked.</p></div>
-      <div class="st"><span class="d">Wed 12-23</span><span class="w">Z3 window 12-21 to 12-23</span><span class="chip y">LPC on next bill</span><p>1,850 LPCs swept onto the bill due 2027-01-19.</p></div>
+      <div class="st"><span class="d">Wed 12-23</span><span class="w">Z3 window 12-21 to 12-23</span><span class="chip y">LPC on next bill</span><p>1,847 LPCs swept onto the bill due 2027-01-19.</p></div>
       <div class="st hol"><span class="d">Fri 12-25</span><span class="w">LATEPYMT run 103, holiday</span><span class="chip ghost">0 s, nothing charged</span></div>
-      <div class="st now"><span class="d">Thu 12-31</span><span class="w">this check</span><span class="chip o">today</span><p>52 of the 12-18 LPCs already cancelled one at a time.</p></div>
+      <div class="st now"><span class="d">Wed 12-30</span><span class="w">this check, 18:53</span><span class="chip o">today</span><p>55 of the 12-18 LPCs already cancelled one at a time.</p></div>
       <div class="st"><span class="d">Tue 01-19</span><span class="w">due date</span><span class="chip ghost">12-23 bill due</span><p>Includes the 12-18 LPC.</p></div>
       <div class="st"><span class="d">Fri 01-22</span><span class="w">LATEPYMT</span><span class="chip y">next Z3 LPC</span><p>22,414 bills pending, switch Y.</p></div>
       <div class="st"><span class="d">Wed 01-27</span><span class="w">Z3 window 01-25 to 01-27</span><span class="chip ok">credit shows here</span><p>A cancellation made before the window is swept onto this bill.</p></div>
@@ -139,8 +140,8 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
       <tr><td data-l="Check">Bills due 2026-12-15</td><td data-l="Result">22,414 Z3 bills, window 2026-11-23, all complete: 22,358 with LPC date Fri 2026-12-18 and 56 with no LPC date. 9 bills with no bill cycle also have LPC date 12-18.</td></tr>
       <tr><td data-l="Check">LPC switch on those bills</td><td data-l="Result"><span class="m">LATE_PAY_CHARGE_SW = N</span> on every one: LATEPYMT has processed them. No bill is still waiting for an LPC.</td></tr>
       <tr><td data-l="Check">LATEPYMT runs</td><td data-l="Result">Run 102, business date Fri 2026-12-18, started 09:30, ended normally after 426 s. Run 103 on the 12-25 holiday ran 0 s. CMRMLPCT has not run since 2026-12-01.</td></tr>
-      <tr><td data-l="Check">LPCs created 2026-12-18, Z3 accounts</td><td data-l="Result">1,910: 1,860 frozen ($5,111.38) and 50 cancelled ($603.96). Other zones that day: 8.</td></tr>
-      <tr><td data-l="Check">Already cancelled by hand</td><td data-l="Result">52 of the 12-18 LPCs (50 of them Z3), between 12-18 and 12-29, with cancel reasons <span class="m">CTYR</span> (51) and <span class="m">MSCR</span> (1).</td></tr>
+      <tr><td data-l="Check">LPCs created 2026-12-18, Z3 accounts</td><td data-l="Result">1,910: 1,857 frozen ($5,106.43) and 53 cancelled ($608.91). Other zones that day: 8.</td></tr>
+      <tr><td data-l="Check">Already cancelled by hand</td><td data-l="Result">55 of the 12-18 LPCs (53 of them Z3), between 12-18 and 12-30, with cancel reasons <span class="m">CTYR</span> (54) and <span class="m">MSCR</span> (1).</td></tr>
     </tbody>
   </table>
 </div></section>
@@ -151,15 +152,15 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
   <div class="scroll"><table>
     <thead><tr><th>12-18 Z3 LPC</th><th>On bill</th><th class="n">LPCs</th><th class="n">Amount</th></tr></thead>
     <tbody>
-      <tr><td>Frozen</td><td>Bill of 2026-12-23, due 2027-01-19, complete</td><td class="n">1,850</td><td class="n">$5,051.96</td></tr>
+      <tr><td>Frozen</td><td>Bill of 2026-12-23, due 2027-01-19, complete</td><td class="n">1,847</td><td class="n">$5,047.01</td></tr>
       <tr><td>Frozen</td><td>not billed yet</td><td class="n">10</td><td class="n">$59.42</td></tr>
       <tr><td>Cancelled</td><td>charge and cancellation both on the 12-23 bill</td><td class="n">27</td><td class="n">$416.41</td></tr>
-      <tr><td>Cancelled</td><td>charge on the 12-23 bill, cancellation not billed yet</td><td class="n">23</td><td class="n">$187.55</td></tr>
+      <tr><td>Cancelled</td><td>charge on the 12-23 bill, cancellation not billed yet</td><td class="n">26</td><td class="n">$192.50</td></tr>
     </tbody>
   </table></div>
   <ul>
     <li><b>Next LPC on the same accounts:</b> all 22,414 bills of 2026-12-23 have LPC date Fri 2027-01-22 and switch Y. That run is independent of this waiver.</li>
-    <li><b>Payments since:</b> 654 of the accounts charged on 12-18 have paid since 2026-12-23. A cancellation leaves those customers with a credit, not a refund.</li>
+    <li><b>Payments since:</b> 655 of the 1,791 accounts the waiver would credit have paid since 2026-12-23. A cancellation leaves those customers with a credit, not a refund.</li>
     <li><b>Where a credit would show:</b> a cancellation creates a credit transaction now, reduces the balance at once, and is printed on Z3's next bill (window 2027-01-25 to 01-27). Customers see the charge on the January bill and the credit on the February bill.</li>
   </ul>
 </div></section>
@@ -180,21 +181,22 @@ tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
   <div class="scroll"><table>
     <thead><tr><th>LPCs created</th><th class="n">LPCs</th><th class="n">Accounts</th><th class="n">Amount</th></tr></thead>
     <tbody>
-      <tr><td>2026-12-18 (intended): 1,849 billed, 15 not billed</td><td class="n">1,864</td><td class="n">1,793</td><td class="n">$5,128.37</td></tr>
-      <tr><td>2025-12 to 2026-11, all billed (not intended)</td><td class="n">16,904</td><td class="n">5,255</td><td class="n">$53,992.18</td></tr>
-      <tr class="tot"><td>Total</td><td class="n">18,768</td><td class="n">5,505</td><td class="n">$59,120.55</td></tr>
+      <tr><td>2026-12-18 (intended): 1,846 billed, 15 not billed</td><td class="n">1,861</td><td class="n">1,791</td><td class="n">$5,123.42</td></tr>
+      <tr><td>2025-12 to 2026-11, all billed (not intended)</td><td class="n">16,902</td><td class="n">5,255</td><td class="n">$53,988.69</td></tr>
+      <tr class="tot"><td>Total</td><td class="n">18,763</td><td class="n">5,505</td><td class="n">$59,112.11</td></tr>
     </tbody>
   </table></div>
   <p>The unintended part runs every month back to December 2025, between 1,318 and 1,728 LPCs a month. It includes 16 negative LPC adjustments (‑$51.10), which are credits already given; cancelling them would charge those customers again.</p>
+  <p><a href="adw-302-lpc-waiver-impact/impact-report/">Impact report</a>: the same numbers by bill cycle, month and SA type, the forecast after the query change, and the row list.</p>
   <h3>What would make the waiver safe</h3>
   <div class="verdict">
     <div class="go">
       <h3>Cancel only the LPCs created on 2026-12-18</h3>
-      <p>Limit the cancellation to <span class="m">ADJ_TYPE_CD = 'LPC'</span>, status frozen, <span class="m">CRE_DT = 2026-12-18</span>, positive amount, on the accounts the window selects: 1,864 LPCs, $5,128.37. This needs a change to the process script <span class="m">CmRmvLPCPrcT</span>, for example an LPC creation date parameter bound into its query, and design approval before it runs in production.</p>
+      <p>Limit the cancellation to <span class="m">ADJ_TYPE_CD = 'LPC'</span>, status frozen, <span class="m">CRE_DT = 2026-12-18</span>, positive amount, on the accounts the window selects: 1,861 LPCs, $5,123.42. This needs a change to the process script <span class="m">CmRmvLPCPrcT</span>, for example an LPC creation date parameter bound into its query, and design approval before it runs in production.</p>
     </div>
     <div>
       <h3>Timing and effects</h3>
-      <p>Run before Fri 2027-01-22 so the next LPC run works from balances without the waived charge, and before the Z3 window of 01-25 so the credit is printed on that bill. The delinquency report keeps running unchanged; after the cancellation it sees balances lower by the waived amount. The 52 LPCs already cancelled are skipped because they are no longer frozen.</p>
+      <p>Run before Fri 2027-01-22 so the next LPC run works from balances without the waived charge, and before the Z3 window of 01-25 so the credit is printed on that bill. The delinquency report keeps running unchanged; after the cancellation it sees balances lower by the waived amount. The 55 LPCs already cancelled are skipped because they are no longer frozen.</p>
     </div>
   </div>
 </div></section>
@@ -275,12 +277,12 @@ GROUP BY B.BILL_DT, B.DUE_DT, B.LATE_PAY_CHARGE_SW, B.LATE_PAY_CHARGE_DT</pre></
 <section class="s"><div class="no">M</div><div>
   <h2>Method</h2>
   <ul>
-    <li>Read-only SELECTs against DELCO production on 2026-12-31: <span class="m">CI_BILL</span>, <span class="m">CI_BILL_CYC_SCH</span>, <span class="m">CI_BATCH_RUN</span>, <span class="m">CI_BATCH_CTRL</span>, <span class="m">CI_BATCH_CTRL_ALG</span>, <span class="m">CI_ALG_PARM</span>, <span class="m">CI_ALG_TYPE</span>, <span class="m">CI_SCR_STEP</span>, <span class="m">CI_ADJ</span>, <span class="m">CI_FT</span>, <span class="m">CI_SA</span>, <span class="m">CI_ACCT</span>, <span class="m">CI_PAY</span>, <span class="m">CI_PAY_EVENT</span>.</li>
+    <li>Read-only SELECTs against DELCO production; figures as of 2026-12-30 18:53 database time (cancellations made after that change them): <span class="m">CI_BILL</span>, <span class="m">CI_BILL_CYC_SCH</span>, <span class="m">CI_BATCH_RUN</span>, <span class="m">CI_BATCH_CTRL</span>, <span class="m">CI_BATCH_CTRL_ALG</span>, <span class="m">CI_ALG_PARM</span>, <span class="m">CI_ALG_TYPE</span>, <span class="m">CI_SCR_STEP</span>, <span class="m">CI_ADJ</span>, <span class="m">CI_FT</span>, <span class="m">CI_SA</span>, <span class="m">CI_ACCT</span>, <span class="m">CI_PAY</span>, <span class="m">CI_PAY_EVENT</span>.</li>
     <li>"Z3 accounts" in 01 and 02 means the account's bill cycle; the CMRMLPCT figures in 03 use the batch's own selection (bills of window 2026-11-23), so the two differ by a few LPCs.</li>
     <li>Payments counted are frozen payments dated on or after 2026-12-23 on accounts with a frozen 12-18 LPC.</li>
     <li>Only counts and totals are shown; no account, person or bill is named.</li>
   </ul>
-  <footer>DELCO · ADW-302 · production impact check, 2026-12-31</footer>
+  <footer>DELCO · ADW-302 · production impact check, 2026-12-30</footer>
 </div></section>
 
 </div></section>

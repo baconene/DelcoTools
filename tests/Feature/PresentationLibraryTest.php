@@ -46,12 +46,25 @@ class PresentationLibraryTest extends TestCase
 
     public function test_presentations_are_standalone_and_link_nowhere_inside_the_workspace(): void
     {
-        foreach (glob(public_path('presentations/*.html')) as $file) {
+        $root = realpath(public_path('presentations'));
+        // sub-pages live in a folder named after their page, e.g. adw-302-lpc-waiver-impact/impact-report/index.html
+        $files = array_merge(glob(public_path('presentations/*.html')), glob(public_path('presentations/*/*/index.html')));
+
+        foreach ($files as $file) {
             $html = file_get_contents($file);
             $this->assertStringContainsString('noindex', $html, basename($file).' should not be indexed by search engines.');
             preg_match_all('/href="([^"]*)"/i', $html, $links);
             foreach ($links[1] as $link) {
-                $this->assertMatchesRegularExpression('#^https://fonts\.(googleapis|gstatic)\.com#', $link, basename($file).' links to '.$link);
+                if (preg_match('#^https://fonts\.(googleapis|gstatic)\.com#', $link)) {
+                    continue;
+                }
+
+                // otherwise only a relative link to another presentation page in the same folder tree
+                $this->assertDoesNotMatchRegularExpression('#^([a-z]+:|/|\\\\)#i', $link, basename($file).' links to '.$link);
+                $target = realpath(dirname($file).DIRECTORY_SEPARATOR.(str_ends_with($link, '/') ? $link.'index.html' : $link));
+                $this->assertNotFalse($target, basename($file).' links to a missing page '.$link);
+                $this->assertStringStartsWith($root, (string) $target, basename($file).' links outside the presentations: '.$link);
+                $this->assertStringEndsWith('.html', (string) $target, basename($file).' links to a non-page file '.$link);
             }
         }
     }
